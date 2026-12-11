@@ -70,13 +70,20 @@ class ContentBrain:
         In a full build, this would scrape Google Trends or Twitter.
         For now, we ask Gemini to pick a viral niche topic.
         """
-        prompts = "Give me 1 specific, viral, and engaging topic for a Short Documentary. It should be a 'Engaging Did you know' fact or a 'Fun/intriguing Engaging News'. return ONLY the topic name."
+        prompts = (
+            "Choose one specific, fact-checkable topic for an English YouTube Short "
+            "in the unsolved mysteries and strange history niche. Prefer a documented "
+            "historical mystery, unexplained artifact, lost place, unusual discovery, "
+            "or a well-sourced historical puzzle. Avoid recent breaking news, generic "
+            "fun facts, conspiracy claims presented as facts, and topics with weak evidence. "
+            "Return only the topic name."
+        )
         response = _generate(prompts)
         topic = response.text.strip()
         print(f"🎯 Selected Topic: {topic}")
         return topic
 
-    def generate_script(self, topic, lang="pt-BR"):
+    def generate_script(self, topic, lang="en"):
         """
         Generates a structured JSON script with visual cues.
         """

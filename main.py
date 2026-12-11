@@ -98,7 +98,7 @@ async def generate_one(args):
     """
     Runs the full pipeline once. Returns the final video path, or None on failure.
     """
-    lang = getattr(args, 'lang', 'pt-BR')
+    lang = getattr(args, 'lang', 'en')
     default_voice = 'pt-BR-FranciscaNeural' if lang == 'pt-BR' else 'en-US-AvaNeural'
     voice = args.voice if args.voice != 'en-US-AvaNeural' else default_voice
 
@@ -219,7 +219,7 @@ def parse_args(argv=None):
     )
     parser.add_argument("--topic", help="Skip the AI topic picker and use this topic.")
     parser.add_argument("--runs", type=int, default=1, help="How many videos to generate (default: 1).")
-    parser.add_argument("--lang", choices=["pt-BR", "en"], default="pt-BR", help="Language for voiceover and script (default: pt-BR).")
+    parser.add_argument("--lang", choices=["en", "pt-BR"], default="en", help="Language for voiceover and script (default: en).")
     parser.add_argument("--voice", default="en-US-AvaNeural", help="edge-tts voice.")
     parser.add_argument("--output", help="Output filename for a single run (default: timestamped).")
     parser.add_argument("--keep-cache", action="store_true", help="Keep intermediate audio/video files.")
