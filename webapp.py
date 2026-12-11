@@ -36,6 +36,10 @@ VOICES = [
     ("en-AU-NatashaNeural", "Natasha — AU female"),
     ("pt-BR-FranciscaNeural", "Francisca — BR female"),
     ("pt-BR-AntonioNeural", "Antonio — BR male"),
+    ("ar-SA-HamedNeural", "Hamed — Arabic male (MSA)"),
+    ("ar-SA-ZariyahNeural", "Zariyah — Arabic female (MSA)"),
+    ("ar-TN-HediNeural", "Hedi — Tunisian Arabic male"),
+    ("ar-TN-ReemNeural", "Reem — Tunisian Arabic female"),
 ]
 
 app = Flask(__name__)
@@ -206,9 +210,24 @@ def generate():
     if topic:
         argv += ["--topic", topic]
 
-    voice = request.form.get("voice") or "en-US-AvaNeural"
+    lang = request.form.get("lang") or "en"
+    if lang not in {"en", "pt-BR", "ar", "ar-TN"}:
+        return {"ok": False, "error": "Unknown language."}, 400
+    argv += ["--lang", lang]
+
+    default_voices = {
+        "en": "en-US-AvaNeural",
+        "pt-BR": "pt-BR-FranciscaNeural",
+        "ar": "ar-SA-HamedNeural",
+        "ar-TN": "ar-TN-HediNeural",
+    }
+    voice = request.form.get("voice") or default_voices[lang]
     if voice not in dict(VOICES):
         return {"ok": False, "error": "Unknown voice."}, 400
+    # Avoid an English voice when a language was changed in the UI.
+    language_voice_prefix = {"en": "en-", "pt-BR": "pt-BR-", "ar": "ar-SA-", "ar-TN": "ar-TN-"}[lang]
+    if not voice.startswith(language_voice_prefix):
+        voice = default_voices[lang]
     argv += ["--voice", voice]
 
     try:

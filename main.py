@@ -69,7 +69,12 @@ async def generate_one(args):
     Runs the full pipeline once. Returns the final video path, or None on failure.
     """
     lang = getattr(args, 'lang', 'en')
-    default_voice = 'pt-BR-FranciscaNeural' if lang == 'pt-BR' else 'en-US-AvaNeural'
+    default_voice = {
+        'en': 'en-US-AvaNeural',
+        'pt-BR': 'pt-BR-FranciscaNeural',
+        'ar': 'ar-SA-HamedNeural',
+        'ar-TN': 'ar-TN-HediNeural',
+    }.get(lang, 'en-US-AvaNeural')
     voice = args.voice if args.voice != 'en-US-AvaNeural' else default_voice
 
     # Each render owns a unique workspace; no shared scene/audio cache.
@@ -131,7 +136,7 @@ async def generate_one(args):
 
     # 6. PUBLISH (optional)
     if final_path and args.upload:
-        metadata = brain.generate_metadata(topic, script)
+        metadata = brain.generate_metadata(topic, script, lang=lang)
         try:
             # Imported here so the render-only path never needs the Google
             # client libraries installed.
@@ -202,7 +207,12 @@ def parse_args(argv=None):
     )
     parser.add_argument("--topic", help="Skip the AI topic picker and use this topic.")
     parser.add_argument("--runs", type=int, default=1, help="How many videos to generate (default: 1).")
-    parser.add_argument("--lang", choices=["en", "pt-BR"], default="en", help="Language for voiceover and script (default: en).")
+    parser.add_argument(
+        "--lang",
+        choices=["en", "pt-BR", "ar", "ar-TN"],
+        default="en",
+        help="Script and voiceover language: en, pt-BR, ar (Modern Standard Arabic), or ar-TN (Tunisian Arabic).",
+    )
     parser.add_argument("--voice", default="en-US-AvaNeural", help="edge-tts voice.")
     parser.add_argument("--output", help="Output filename for a single run (default: timestamped).")
     parser.add_argument("--keep-cache", action="store_true", help="Keep intermediate audio/video files.")

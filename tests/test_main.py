@@ -18,6 +18,14 @@ class CommandLineTests(unittest.TestCase):
 
         self.assertEqual(args.lang, "pt-BR")
 
+    def test_modern_standard_arabic_can_be_selected(self):
+        args = parse_args(["--lang", "ar"])
+        self.assertEqual(args.lang, "ar")
+
+    def test_tunisian_arabic_can_be_selected(self):
+        args = parse_args(["--lang", "ar-TN"])
+        self.assertEqual(args.lang, "ar-TN")
+
     def test_upload_privacy_is_configurable(self):
         args = parse_args(["--upload", "--privacy", "unlisted"])
 

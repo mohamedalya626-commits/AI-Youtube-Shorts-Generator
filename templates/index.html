@@ -47,7 +47,15 @@
 
 <form class="card" id="form">
   <label for="topic">Topic <span style="text-transform:none">— leave empty to let the AI pick</span></label>
-  <input id="topic" name="topic" placeholder="e.g. Why the Sahara was once green" autocomplete="off">
+  <input id="topic" name="topic" placeholder="e.g. Why the Sahara was once green" autocomplete="off" dir="auto">
+
+  <label for="lang">Video language</label>
+  <select id="lang" name="lang">
+    <option value="en">English</option>
+    <option value="pt-BR">Português (Brasil)</option>
+    <option value="ar">العربية الفصحى</option>
+    <option value="ar-TN">الدارجة التونسية</option>
+  </select>
 
   <label for="voice">Voice</label>
   <select id="voice" name="voice">
@@ -138,6 +146,19 @@ async function poll() {
 
   renderVideos(data.videos);
 }
+
+const defaultVoiceByLanguage = {
+  en: 'en-US-AvaNeural',
+  'pt-BR': 'pt-BR-FranciscaNeural',
+  ar: 'ar-SA-HamedNeural',
+  'ar-TN': 'ar-TN-HediNeural'
+};
+$('lang').addEventListener('change', () => {
+  const voice = defaultVoiceByLanguage[$('lang').value];
+  if ([...$('voice').options].some(option => option.value === voice)) {
+    $('voice').value = voice;
+  }
+});
 
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
