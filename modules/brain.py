@@ -104,6 +104,11 @@ class ContentBrain:
     CHANNEL EDITORIAL CONTEXT:
     {channel_context}
 
+    LANGUAGE OVERRIDE:
+    The requested output language is {lang_instruction}. This overrides any English-only audience,
+    narration, or voice instructions in the editorial context. Write every spoken scene naturally
+    for viewers of the requested language. Keep Wikimedia visual search terms in English.
+
     You are the lead scriptwriter for a high-retention "Edutainment" YouTube Shorts channel.
     Topic: {topic}
 
