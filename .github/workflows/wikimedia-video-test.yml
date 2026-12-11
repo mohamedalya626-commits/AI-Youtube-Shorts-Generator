@@ -5,6 +5,9 @@ on:
     branches:
       - "feature/**"
       - "fix/**"
+  pull_request:
+    branches:
+      - "feature/**"
 
 permissions:
   contents: read
@@ -36,7 +39,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Test Arabic subtitle rendering without API calls
-        if: startsWith(github.ref, 'refs/heads/fix/')
+        if: startsWith(github.head_ref, 'fix/')
         run: |
           python - <<'PY'
           import os
@@ -61,7 +64,7 @@ jobs:
           PY
 
       - name: Generate nine full Arabic videos
-        if: github.ref != 'refs/heads/fix/gemini-daily-quota-backoff'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/fix/gemini-daily-quota-backoff'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash
