@@ -75,7 +75,7 @@ Editorial rules:
 - Use clear English narration and searchable, literal English visual keywords.
 - Check factual claims against reliable sources before publishing; AI topic selection is a starting point, not fact-checking.
 
-The pipeline defaults to English. You can still explicitly select Portuguese with `--lang pt-BR`.
+The pipeline defaults to English. It also supports Brazilian Portuguese, Modern Standard Arabic, and Tunisian Arabic for both the generated script and voiceover.
 
 ## 🚀 Installation
 
@@ -149,6 +149,12 @@ python main.py --topic "Why the Sahara was once green"
 # Batch: produce 3 videos in one invocation
 python main.py --runs 3
 
+# Generate a Short in Modern Standard Arabic
+python main.py --lang ar --topic "سر اختفاء سفينة ماري سيليست"
+
+# Generate a Short in Tunisian Arabic
+python main.py --lang ar-TN --topic "لغز سفينة ماري سيليست"
+
 # Pick a voice and a fixed output name
 python main.py --voice en-GB-SoniaNeural --output daily_short.mp4
 ```
@@ -156,7 +162,7 @@ python main.py --voice en-GB-SoniaNeural --output daily_short.mp4
 | Flag | Purpose |
 | --- | --- |
 | `--topic` | Skip the AI topic picker and use your own topic. |
-| `--lang` | Script and voiceover language: `en` (default) or `pt-BR`. |
+| `--lang` | Script and voiceover language: `en` (default), `pt-BR`, `ar` (Modern Standard Arabic), or `ar-TN` (Tunisian Arabic). |
 | `--runs N` | Generate N videos in one invocation (default `1`). |
 | `--voice` | Any `edge-tts` voice (default `en-US-AvaNeural`). |
 | `--output` | Output filename for a single run (default: timestamped). |
