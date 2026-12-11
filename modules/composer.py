@@ -1,5 +1,6 @@
 import os
 import random
+import textwrap
 import ffmpeg
 
 class Composer:
@@ -19,6 +20,58 @@ class Composer:
             return float(probe['format']['duration'])
         except:
             return 0.0
+
+    def _subtitle_filter(self, video_stream, scene):
+        """Burn readable, shaped Arabic captions into each scene."""
+        caption = str(scene.get('text', '')).strip()
+        if not caption:
+            return video_stream
+
+        # Keep captions to two short lines for a 9:16 mobile frame.
+        words = caption.split()
+        lines = []
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if len(candidate) > 34 and current:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        # Avoid a wall of text if the script model returns an overlong scene.
+        if len(lines) > 3:
+            lines = lines[:2] + [" ".join(lines[2:])]
+
+        subtitle_name = f"caption_{scene.get('id', 'scene')}.txt"
+        subtitle_path = os.path.join(self.temp_dir, subtitle_name)
+        with open(subtitle_path, "w", encoding="utf-8") as caption_file:
+            caption_file.write("\\n".join(lines))
+
+        # A relative forward-slash path avoids FFmpeg's Windows drive-colon parsing.
+        subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\\\", "/").replace("\\\\", "/")
+        font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
+        options = {
+            "textfile": subtitle_ref,
+            "fontsize": 52,
+            "fontcolor": "white",
+            "borderw": 4,
+            "bordercolor": "black@0.95",
+            "box": 1,
+            "boxcolor": "black@0.52",
+            "boxborderw": 22,
+            "x": "(w-text_w)/2",
+            "y": "h-text_h-230",
+            "line_spacing": 10,
+            "fix_bounds": 1,
+            "text_shaping": 1,
+        }
+        if os.path.isfile(font_path):
+            options["fontfile"] = font_path
+        else:
+            options["font"] = "Arial"
+        return ffmpeg.filter(video_stream, "drawtext", **options)
 
     def process_scene(self, scene, video_pair, is_avatar=False):
         """
@@ -89,6 +142,9 @@ class Composer:
                 )
 
                 video_stream = ffmpeg.concat(stream_a, stream_b, v=1, a=0)
+
+            # Burn Arabic captions into the picture before encoding.
+            video_stream = self._subtitle_filter(video_stream, scene)
 
             # Combine Video + Audio
             runner = ffmpeg.output(
