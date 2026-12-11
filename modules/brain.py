@@ -2,13 +2,15 @@ import os
 import json
 import re
 import time
+import hashlib
 from pathlib import Path
 from google import genai
 from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-3.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
 
 # Gemini returns these when it is overloaded or rate-limiting rather than when
 # the request itself is wrong, so they are worth waiting out.
@@ -60,26 +62,46 @@ def _retry_delay(error):
     # Cap it: a daily quota reports delays no run should sit and wait out.
     return min(float(match.group(1)) + 1, MAX_RETRY_WAIT)
 
-def _generate(prompt, retries=4):
+def _model_candidates():
+    """Return unique configured model plus independent-quota fallback models."""
+    primary = _get_model()
+    configured = os.getenv("GEMINI_FALLBACK_MODELS")
+    fallbacks = (
+        [item.strip() for item in configured.split(",") if item.strip()]
+        if configured is not None
+        else list(DEFAULT_FALLBACK_MODELS)
+    )
+    return list(dict.fromkeys([primary, *fallbacks]))
+
+
+def _generate(prompt, retries=2):
     """
-    Calls Gemini, waiting out the overload and rate-limit responses that a
-    scheduled run hits regularly. Raises once the model is genuinely unreachable.
+    Try the configured model first, then independent model quota buckets.
+    Never retry a model after a daily-quota response.
     """
     client = _get_client()
-    model = _get_model()
-
-    for attempt in range(retries):
-        try:
-            return client.models.generate_content(model=model, contents=prompt)
-        except Exception as e:
-            if _is_daily_quota_error(e):
-                print("   ⛔ Gemini daily quota is exhausted; stopping retries for this run.")
-                raise
-            if attempt == retries - 1 or not _is_retryable(e):
-                raise
-            wait = _retry_delay(e) or 2 ** (attempt + 1)
-            print(f"   ⚠️ Gemini unavailable (attempt {attempt+1}/{retries}). Retrying in {wait:.0f}s...")
-            time.sleep(wait)
+    last_error = None
+    for model in _model_candidates():
+        for attempt in range(retries):
+            try:
+                print(f"   🤖 Gemini request using {model}...")
+                return client.models.generate_content(model=model, contents=prompt)
+            except Exception as error:
+                last_error = error
+                if _is_daily_quota_error(error):
+                    print(f"   ⛔ Daily quota exhausted for {model}; trying the next model.")
+                    break
+                if not _is_retryable(error) or attempt == retries - 1:
+                    print(f"   ⚠️ {model} unavailable; moving to the next model if available.")
+                    break
+                wait = _retry_delay(error) or 2 ** (attempt + 1)
+                print(f"   ⚠️ {model} rate-limited. One bounded retry in {wait:.0f}s...")
+                time.sleep(wait)
+    raise RuntimeError(
+        "All configured Gemini models are unavailable or out of quota. "
+        "Check AI Studio model access/rate limits, then retry after reset. "
+        f"Last error: {last_error}"
+    ) from last_error
 
 class ContentBrain:
     def get_trending_topic(self):
@@ -111,6 +133,20 @@ class ContentBrain:
             "ar-TN": "Strictly in natural Tunisian Arabic dialect (الدارجة التونسية), as spoken in Tunisia; avoid switching to Moroccan or Egyptian dialect",
         }.get(lang, "Strictly in English")
         print(f"📝 Writing script in {lang} for: {topic}...")
+
+        # Persist successful scripts so reruns do not spend another Gemini request.
+        cache_root = Path(os.getenv("SCRIPT_CACHE_DIR", "assets/script_cache"))
+        cache_key = hashlib.sha256(f"{lang}\\0{topic.strip()}".encode("utf-8")).hexdigest()
+        cache_file = cache_root / f"{cache_key}.json"
+        try:
+            if cache_file.is_file():
+                cached = self._sanitize(json.loads(cache_file.read_text(encoding="utf-8")))
+                if cached:
+                    print(f"   ♻️ Reusing cached script for: {topic}")
+                    return cached
+        except (OSError, json.JSONDecodeError):
+            print("   ⚠️ Script cache unreadable; generating a fresh script.")
+
         context_path = Path(__file__).resolve().parent.parent / "prompts" / "channel1_context.md"
         try:
             channel_context = context_path.read_text(encoding="utf-8")
@@ -223,6 +259,17 @@ class ContentBrain:
 
             script_data = self._sanitize(script_data)
             if script_data:
+                try:
+                    cache_root.mkdir(parents=True, exist_ok=True)
+                    temporary = cache_file.with_suffix(".tmp")
+                    temporary.write_text(
+                        json.dumps(script_data, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    temporary.replace(cache_file)
+                    print(f"   💾 Cached script: {cache_file}")
+                except OSError as cache_error:
+                    print(f"   ⚠️ Could not save script cache: {cache_error}")
                 return script_data
             print(f"   ⚠️ Script had no usable scenes (attempt {attempt+1}/3).")
 
