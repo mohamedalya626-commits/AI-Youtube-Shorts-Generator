@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
+DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
 
 # Gemini returns these when it is overloaded or rate-limiting rather than when
 # the request itself is wrong, so they are worth waiting out.
@@ -74,7 +74,7 @@ def _model_candidates():
     return list(dict.fromkeys([primary, *fallbacks]))
 
 
-def _generate(prompt, retries=2):
+def _generate(prompt, retries=2, json_mode=False):
     """
     Try the configured model first, then independent model quota buckets.
     Never retry a model after a daily-quota response.
@@ -85,7 +85,10 @@ def _generate(prompt, retries=2):
         for attempt in range(retries):
             try:
                 print(f"   🤖 Gemini request using {model}...")
-                return client.models.generate_content(model=model, contents=prompt)
+                config = {"response_mime_type": "application/json"} if json_mode else None
+                return client.models.generate_content(
+                    model=model, contents=prompt, config=config
+                )
             except Exception as error:
                 last_error = error
                 if _is_daily_quota_error(error):
@@ -245,7 +248,7 @@ class ContentBrain:
 
         # Unattended runs cannot recover from a single malformed reply, so retry.
         for attempt in range(3):
-            response = _generate(prompt)
+            response = _generate(prompt, json_mode=True)
 
             # Clean the response to ensure it's valid JSON (sometimes AI adds markdown)
             clean_text = response.text.replace('```json', '').replace('```', '').strip()
@@ -313,7 +316,7 @@ class ContentBrain:
         }
 
         try:
-            response = _generate(prompt)
+            response = _generate(prompt, json_mode=True)
             clean_text = response.text.replace('```json', '').replace('```', '').strip()
             metadata = json.loads(clean_text)
         except Exception as e:
