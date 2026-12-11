@@ -39,9 +39,8 @@ class Composer:
                 current = candidate
         if current:
             lines.append(current)
-        # Avoid a wall of text if the script model returns an overlong scene.
-        if len(lines) > 3:
-            lines = lines[:2] + [" ".join(lines[2:])]
+        # Keep every spoken word visible; reduce font size for unusually long scenes.
+        caption_font_size = 52 if len(lines) <= 2 else (46 if len(lines) <= 4 else 40)
 
         subtitle_name = f"caption_{scene.get('id', 'scene')}.txt"
         subtitle_path = os.path.join(self.temp_dir, subtitle_name)
@@ -53,7 +52,7 @@ class Composer:
         font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
         options = {
             "textfile": subtitle_ref,
-            "fontsize": 52,
+            "fontsize": caption_font_size,
             "fontcolor": "white",
             "borderw": 4,
             "bordercolor": "black@0.95",
