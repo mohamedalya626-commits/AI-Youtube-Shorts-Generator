@@ -26,7 +26,7 @@ class RenderWorkspaceTests(unittest.TestCase):
             with patch("modules.composer.os.getcwd", return_value=root):
                 composer = Composer(job_id="missing-assets")
                 scenes = [{"id": 1}, {"id": 2}]
-                self.assertEqual(composer.render_all_scenes(scenes, [("a.mp4", "b.mp4"), None]), [])
+                self.assertEqual(composer.render_all_scenes(scenes, [None, ("a.mp4", "b.mp4")]), [])
 
 
 if __name__ == "__main__":
