@@ -55,6 +55,7 @@ class Composer:
                     .filter('scale', 1080, 1920, force_original_aspect_ratio='increase')
                     .filter('crop', 1080, 1920)
                     .filter('fps', fps=30, round='up')
+                    .filter('setsar', 1)
                 )
             else:
                 # --- DUAL VIDEO MODE (50/50 Split) ---
@@ -66,7 +67,7 @@ class Composer:
 
                 # force_original_aspect_ratio='increase' fills the 9:16 frame and
                 # lets the crop trim the overflow; a bare scale would squash any
-                # clip Pexels returns in a different aspect ratio.
+                # clip Wikimedia stills or other source clips return in a different aspect ratio.
                 stream_a = (
                     ffmpeg.input(path_a, stream_loop=-1)
                     .trim(duration=duration_a)
