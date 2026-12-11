@@ -1,8 +1,11 @@
 name: Generate 9 Arabic Shorts
 
 on:
+  workflow_dispatch:
   push:
     branches:
+      - "Main"
+      - "main"
       - "feature/**"
       - "fix/**"
   pull_request:
@@ -36,6 +39,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Restore successful Gemini scripts
+        uses: actions/cache@v4
+        with:
+          path: assets/script_cache
+          key: gemini-scripts-v1-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            gemini-scripts-v1-${{ github.ref_name }}-
+            gemini-scripts-v1-
+
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
