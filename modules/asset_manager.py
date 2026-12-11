@@ -5,7 +5,6 @@ so the existing A/B scene composer can keep working without Pexels credentials.
 """
 import html
 import os
-import random
 import re
 import uuid
 from urllib.parse import quote
@@ -57,6 +56,29 @@ class AssetManager:
         value = re.sub(r"<[^>]+>", " ", str(value))
         return html.unescape(re.sub(r"\s+", " ", value)).strip() or default
 
+    @staticmethod
+    def _candidate_score(query, page, metadata):
+        """Rank Commons hits by how closely their title/description match the query."""
+        query_terms = [
+            token for token in re.findall(r"[a-z0-9]+", str(query or "").lower())
+            if len(token) > 2
+        ]
+        title = str(page.get("title", "")).lower()
+        description = AssetManager._metadata_value(metadata, "ImageDescription", "")
+        object_name = AssetManager._metadata_value(metadata, "ObjectName", "")
+        categories = AssetManager._metadata_value(metadata, "Categories", "")
+        searchable = f"{title} {description} {object_name} {categories}".lower()
+        score = 0
+        for term in set(query_terms):
+            if term in title:
+                score += 4
+            elif term in searchable:
+                score += 2
+        normalized_query = " ".join(query_terms)
+        if normalized_query and normalized_query in searchable:
+            score += 6
+        return score
+
     def search_image(self, query):
         """Return one Commons image record with a usable thumbnail and license."""
         clean_query = self._clean_query(query)
@@ -104,10 +126,17 @@ class AssetManager:
                     "license": license_name,
                     "page_url": "https://commons.wikimedia.org/wiki/"
                                 + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
+                    "_relevance": self._candidate_score(search_term, page, metadata),
                 })
 
             if candidates:
-                return random.choice(candidates)
+                # Wikimedia already returns relevance-ranked results. Use metadata
+                # overlap to improve that ordering; never randomly pick an unrelated hit.
+                candidates.sort(key=lambda item: item["_relevance"], reverse=True)
+                selected = candidates[0]
+                selected.pop("_relevance", None)
+                print(f"      🎯 Selected relevant image: {selected['title']}")
+                return selected
 
         return None
 
