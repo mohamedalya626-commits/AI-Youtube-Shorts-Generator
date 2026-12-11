@@ -147,7 +147,7 @@ class ContentBrain:
     #    - Use **Power Words**: Instead of "big," use "colossal." Instead of "scary," use "terrifying."
     #    - The vibe should be "Mystery Documentary" (like Vox or National Geographic but faster).
     # 3. **Length:** Exactly **8 to 9 scenes**. Total read time 40-50 seconds.
-    # 4. **Visual Strategy:** Keywords must be optimized for Pexels Stock Footage.
+    # 4. **Visual Strategy:** Keywords must describe historically relevant imagery that can be found in Wikimedia Commons.
     #    - Use simple, broad nouns: "storm clouds", "ancient ruins", "laboratory microscope".
     #    - Avoid complex actions or specific people.
     
