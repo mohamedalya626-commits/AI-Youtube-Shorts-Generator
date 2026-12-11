@@ -3,8 +3,9 @@ import random
 import ffmpeg
 
 class Composer:
-    def __init__(self):
-        self.temp_dir = os.path.join(os.getcwd(), "assets", "temp")
+    def __init__(self, job_id=None):
+        self.job_id = job_id or __import__('uuid').uuid4().hex
+        self.temp_dir = os.path.join(os.getcwd(), "assets", "work", "jobs", self.job_id, "temp")
         self.final_dir = os.path.join(os.getcwd(), "assets", "final")
         self.avatar_path = os.path.join(os.getcwd(), "assets", "avatar", "avatars.mp4")
         
@@ -137,13 +138,16 @@ class Composer:
                 current_pair = (self.avatar_path, None)
                 is_avatar = True
             elif current_pair is None:
-                continue 
+                print(f"❌ Missing visual assets for scene {scene.get('id', i + 1)}.")
+                return []
 
             output_path = self.process_scene(scene, current_pair, is_avatar)
-            if output_path:
-                rendered_paths.append(output_path)
+            if not output_path:
+                print(f"❌ Scene {scene.get('id', i + 1)} failed to render.")
+                return []
+            rendered_paths.append(output_path)
         
-        return rendered_paths
+        return rendered_paths if len(rendered_paths) == len(script_data) else []
 
     def concatenate_with_transitions(self, video_paths, output_filename="final_short.mp4"):
         """

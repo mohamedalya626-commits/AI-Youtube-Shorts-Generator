@@ -3,6 +3,7 @@ import asyncio
 import os
 import shutil
 import sys
+import uuid
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -15,45 +16,15 @@ from modules.composer import Composer
 load_dotenv()
 
 
-def clean_cache():
-    """
-    Safely deletes temporary files.
-    Includes a Safety Lock to prevent deleting anything outside the project.
-    """
-    print("🧹 Cleaning up temporary files...")
-
-    # 1. Define the specific target folders
-    folders_to_clean = [
-        os.path.join(os.getcwd(), "assets", "audio_clips"),
-        os.path.join(os.getcwd(), "assets", "video_clips"),
-        os.path.join(os.getcwd(), "assets", "temp")
-    ]
-
-    for folder in folders_to_clean:
-        # SAFETY CHECK 1: Ensure folder actually exists
-        if not os.path.exists(folder):
-            continue
-
-        # SAFETY CHECK 2: Double check we are inside our project "assets" folder
-        # This prevents the script from ever touching C:\ or System32
-        if "assets" not in folder:
-            print(f"   🚨 SECURITY ALERT: Skipping {folder} because it looks unsafe!")
-            continue
-
-        # Loop through files inside the folder
-        for filename in os.listdir(folder):
-            file_path = os.path.join(folder, filename)
-
-            try:
-                if os.path.isfile(file_path) or os.path.islink(file_path):
-                    os.unlink(file_path) # Delete the file
-                    print(f"      Deleted: {filename}") # Print so you can see it working
-                elif os.path.isdir(file_path):
-                    shutil.rmtree(file_path) # Delete subfolders if any
-            except Exception as e:
-                print(f"   ❌ Failed to delete {file_path}. Reason: {e}")
-
-    print("✨ Workspace clean!")
+def clean_cache(job_id):
+    """Remove only this render's private workspace; never touch another job."""
+    root = os.path.realpath(os.path.join(os.getcwd(), "assets", "work", "jobs"))
+    target = os.path.realpath(os.path.join(root, job_id))
+    if os.path.commonpath([root, target]) != root or target == root:
+        raise ValueError("Unsafe job workspace path")
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+        print(f"🧹 Removed workspace for job {job_id}.")
 
 
 def preflight(args=None):
@@ -91,7 +62,7 @@ def preflight(args=None):
 
 
 def build_output_name(prefix="short"):
-    return f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
+    return f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.mp4"
 
 
 async def generate_one(args):
@@ -101,6 +72,9 @@ async def generate_one(args):
     lang = getattr(args, 'lang', 'en')
     default_voice = 'pt-BR-FranciscaNeural' if lang == 'pt-BR' else 'en-US-AvaNeural'
     voice = args.voice if args.voice != 'en-US-AvaNeural' else default_voice
+
+    # Each render owns a unique workspace; no shared scene/audio cache.
+    job_id = uuid.uuid4().hex
 
     # 1. BRAIN: Get Script
     brain = ContentBrain()
@@ -118,7 +92,7 @@ async def generate_one(args):
         return None
 
     # 2. AUDIO: Generate Voice
-    audio_engine = AudioEngine(voice=voice)
+    audio_engine = AudioEngine(voice=voice, job_id=job_id)
     try:
         script = await audio_engine.process_script(script)
     except Exception as e:
@@ -130,13 +104,23 @@ async def generate_one(args):
         return None
 
     # 3. ASSETS: Get Stock Video
-    asset_manager = AssetManager()
+    asset_manager = AssetManager(job_id=job_id)
     assets_map = asset_manager.get_videos(script)
 
     # 4. COMPOSER: Merge Video + Audio
-    composer = Composer()
+    composer = Composer(job_id=job_id)
+
+    if len(assets_map) != len(script) or any(pair is None for pair in assets_map):
+        ready = sum(pair is not None for pair in assets_map)
+        print(f"❌ Asset coverage incomplete: {ready}/{len(script)} scenes. Aborting.")
+        clean_cache(job_id)
+        return None
 
     final_scene_paths = composer.render_all_scenes(script, assets_map)
+    if len(final_scene_paths) != len(script):
+        print(f"❌ Render coverage incomplete: {len(final_scene_paths)}/{len(script)} scenes. Aborting.")
+        clean_cache(job_id)
+        return None
 
     # 5. STITCH WITH TRANSITIONS
     if not final_scene_paths:
@@ -166,7 +150,7 @@ async def generate_one(args):
             print(f"❌ Upload Error: {e}")
 
     if final_path and not args.keep_cache:
-        clean_cache()
+        clean_cache(job_id)
 
     return final_path
 
