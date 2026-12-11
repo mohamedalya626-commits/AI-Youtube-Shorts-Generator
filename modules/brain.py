@@ -95,7 +95,7 @@ class ContentBrain:
 
     ### GOAL:
     Create a script where every sentence has a "Visual Switch". 
-    To keep retention high, we need TWO different stock videos for every single scene.
+    To keep retention high, we need TWO distinct visual references for every scene. These will be sourced as freely licensed Wikimedia Commons images and animated into clips.
 
     ### 1. SCRIPT REQUIREMENTS (The Voiceover):
     - **Language:** Write the text strictly in {lang_instruction}.
@@ -105,7 +105,7 @@ class ContentBrain:
     - **Flow:** Hook -> Context -> Mechanism (How it works) -> Twist -> Outro.
 
     ### 2. VISUAL REQUIREMENTS (Dual Visuals):
-    - For EVERY scene, provide TWO distinct search terms in **ENGLISH** (Pexels works best in English):
+    - For EVERY scene, provide TWO distinct search terms in **ENGLISH** (Wikimedia Commons search works best with concise English nouns):
       - **visual_1:** Matches the *start* of the sentence.
       - **visual_2:** Matches the *end* of the sentence or provides a reaction/context.
     - **Strictly Literal:** If the text is "The economy crashed," do NOT search "sad man". Search "Stock market red chart".
@@ -138,7 +138,7 @@ class ContentBrain:
     #    - Use **Power Words**: Instead of "big," use "colossal." Instead of "scary," use "terrifying."
     #    - The vibe should be "Mystery Documentary" (like Vox or National Geographic but faster).
     # 3. **Length:** Exactly **8 to 9 scenes**. Total read time 40-50 seconds.
-    # 4. **Visual Strategy:** Keywords must be optimized for Pexels Stock Footage.
+    # 4. **Visual Strategy:** Keywords must be optimized for Wikimedia Commons image search.
     #    - Use simple, broad nouns: "storm clouds", "ancient ruins", "laboratory microscope".
     #    - Avoid complex actions or specific people.
     
