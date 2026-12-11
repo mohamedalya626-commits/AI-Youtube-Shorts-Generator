@@ -39,13 +39,14 @@ class WikimediaAssetTests(unittest.TestCase):
                         }],
                     },
                     {
-                        "title": "File:Historic ship.jpg",
+                        "title": "File:Mary Celeste sailing ship.jpg",
                         "imageinfo": [{
                             "mime": "image/jpeg",
                             "thumburl": "https://example.test/ship.jpg",
                             "extmetadata": {
                                 "LicenseShortName": {"value": "CC BY 4.0"},
                                 "Artist": {"value": "Example photographer"},
+                                "ImageDescription": {"value": "The Mary Celeste sailing ship at sea"},
                             },
                         }],
                     },
@@ -53,10 +54,10 @@ class WikimediaAssetTests(unittest.TestCase):
             }
         }
         with patch.object(manager.session, "get", return_value=response):
-            result = manager.search_image("historic ship")
+            result = manager.search_image("Mary Celeste sailing ship")
 
         self.assertIsNotNone(result)
-        self.assertEqual(result["title"], "File:Historic ship.jpg")
+        self.assertEqual(result["title"], "File:Mary Celeste sailing ship.jpg")
         self.assertEqual(result["license"], "CC BY 4.0")
 
     def test_get_videos_keeps_composer_pair_interface(self):
