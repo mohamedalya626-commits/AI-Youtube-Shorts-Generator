@@ -46,7 +46,7 @@ class SanitizeScriptTests(unittest.TestCase):
             def generate_content(self, model, contents, config=None):
                 self.calls.append(model)
                 if model == "model-primary":
-                    raise RuntimeError("per day limit exceeded for this model")
+                    raise RuntimeError("generate_content_free_tier_requests quota exceeded")
                 return SimpleNamespace(text="ok")
 
         class FakeClient:
