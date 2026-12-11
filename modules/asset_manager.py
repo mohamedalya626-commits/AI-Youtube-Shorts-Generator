@@ -4,18 +4,19 @@ import random
 from dotenv import load_dotenv
 
 class AssetManager:
-    def __init__(self):
+    def __init__(self, job_id=None):
         load_dotenv()
         self.api_key = os.getenv("PEXELS_API_KEY")
         if not self.api_key:
             raise RuntimeError("PEXELS_API_KEY is not set. Create a .env file or set the environment variable before running.")
+        self.job_id = job_id or __import__('uuid').uuid4().hex
         self.base_url = "https://api.pexels.com/videos/search"
         self.headers = {
             "Authorization": self.api_key
         }
         
         # Ensure download directory exists
-        self.assets_dir = os.path.join(os.getcwd(), "assets", "video_clips")
+        self.assets_dir = os.path.join(os.getcwd(), "assets", "work", "jobs", self.job_id, "video")
         os.makedirs(self.assets_dir, exist_ok=True)
 
     def search_video(self, query, duration_min=4):
@@ -78,14 +79,24 @@ class AssetManager:
         if os.path.exists(save_path):
             return save_path
 
+        temp_path = save_path + ".part"
         try:
-            with requests.get(url, stream=True, timeout=15) as r:
+            with requests.get(url, stream=True, timeout=30) as r:
                 r.raise_for_status()
-                with open(save_path, 'wb') as f:
+                with open(temp_path, 'wb') as f:
                     for chunk in r.iter_content(chunk_size=8192):
-                        f.write(chunk)
+                        if chunk:
+                            f.write(chunk)
+            if not os.path.exists(temp_path) or os.path.getsize(temp_path) == 0:
+                raise RuntimeError("Downloaded file is empty")
+            os.replace(temp_path, save_path)
             return save_path
         except Exception as e:
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+            except OSError:
+                pass
             print(f"      ❌ Error downloading {filename}: {e}")
             return None
 
