@@ -43,7 +43,7 @@ class SanitizeScriptTests(unittest.TestCase):
             def __init__(self):
                 self.calls = []
 
-            def generate_content(self, model, contents):
+            def generate_content(self, model, contents, config=None):
                 self.calls.append(model)
                 if model == "model-primary":
                     raise RuntimeError("per day limit exceeded for this model")
