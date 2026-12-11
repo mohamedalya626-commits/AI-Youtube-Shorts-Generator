@@ -21,10 +21,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Verify FFmpeg
+      - name: Install FFmpeg
         run: |
-          ffmpeg -version
-          ffprobe -version
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - name: Install Python dependencies
         run: |
