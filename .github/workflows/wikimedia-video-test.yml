@@ -41,7 +41,7 @@ jobs:
           mkdir -p assets/final
           if [ -n "$GEMINI_API_KEY" ]; then
             echo "Gemini key found; attempting the full pipeline with Wikimedia Commons media."
-            if python main.py --topic "The mysterious disappearance of the Mary Celeste" --runs 1 --fail-fast --output pipeline-test.mp4; then
+            if python main.py --lang ar-TN --topic "لغز اختفاء سفينة ماري سيليست" --runs 1 --fail-fast --output pipeline-test-ar.mp4; then
               if [ -s assets/final/pipeline-test.mp4 ]; then
                 echo "VIDEO_KIND=full-pipeline" >> "$GITHUB_ENV"
               else
