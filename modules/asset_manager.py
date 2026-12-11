@@ -48,14 +48,14 @@ class AssetManager:
     @staticmethod
     def _clean_query(query):
         query = re.sub(r"[^a-zA-Z0-9 -]", " ", str(query or ""))
-        query = re.sub(r"\\s+", " ", query).strip()
+        query = re.sub(r"\s+", " ", query).strip()
         return query[:120] or "historical archive"
 
     @staticmethod
     def _metadata_value(metadata, key, default="Not provided"):
         value = metadata.get(key, {}).get("value", default)
         value = re.sub(r"<[^>]+>", " ", str(value))
-        return html.unescape(re.sub(r"\\s+", " ", value)).strip() or default
+        return html.unescape(re.sub(r"\s+", " ", value)).strip() or default
 
     def search_image(self, query):
         """Return one Commons image record with a usable thumbnail and license."""
