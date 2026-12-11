@@ -1,4 +1,4 @@
-name: Wikimedia video pipeline test
+name: Generate 9 Arabic Shorts
 
 on:
   push:
@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  render-test:
+  generate-nine:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 360
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -34,55 +34,77 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
-      - name: Attempt a real video when Gemini is configured
+      - name: Generate nine full Arabic videos
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
         run: |
-          mkdir -p assets/final
-          if [ -n "$GEMINI_API_KEY" ]; then
-            echo "Gemini key found; attempting the full pipeline with Wikimedia Commons media."
-            if python main.py --lang ar-TN --topic "لغز اختفاء سفينة ماري سيليست" --runs 1 --fail-fast --output pipeline-test-ar.mp4; then
-              if [ -s assets/final/pipeline-test-ar.mp4 ]; then
-                echo "VIDEO_KIND=full-pipeline" >> "$GITHUB_ENV"
-              else
-                echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
-              fi
-            else
-              echo "The full pipeline failed; create a renderer smoke test so FFmpeg can still be checked."
-              echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
-            fi
-          else
-            echo "No Gemini key configured; create a renderer smoke test."
-            echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
+          set -u
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY is missing; refusing to substitute smoke-test clips."
+            exit 1
           fi
 
-      - name: Create renderer smoke-test clip if full pipeline was unavailable
-        if: env.VIDEO_KIND == 'renderer-smoke-test'
-        run: |
-          ffmpeg -y \
-            -f lavfi -i "color=c=0x101827:s=1080x1920:r=30:d=8" \
-            -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=8" \
-            -vf "drawtext=text='WIKIMEDIA PIPELINE TEST':fontcolor=white:fontsize=64:x=(w-text_w)/2:y=h/2-80,drawtext=text='FFmpeg encoding OK':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h/2+20" \
-            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart \
-            assets/final/renderer-smoke-test.mp4
+          mkdir -p assets/final
+          failures=0
+          topics=(
+            "لغز اختفاء سفينة ماري سيليست"
+            "مدينة بومبي: اليوم الذي توقف فيه الزمن"
+            "رسالة غامضة غيّرت مجرى التاريخ"
+            "5 أدوات ذكاء اصطناعي مجانية لصناعة الفيديو"
+            "كيف تصنع صوراً احترافية بالذكاء الاصطناعي مجاناً"
+            "أدوات مجانية تحوّل النص إلى صوت طبيعي"
+            "قصة فتاة اكتشفت أن خطيبها يعيش حياة مزدوجة"
+            "شاب فقير يدخل زواجاً مزيفاً ثم تنقلب حياته"
+            "انتقام هادئ: سرّ اختفى بعد عشر سنوات"
+          )
+          names=(
+            "01-mary-celeste.mp4"
+            "02-pompeii.mp4"
+            "03-mysterious-letter.mp4"
+            "04-free-ai-video-tools.mp4"
+            "05-ai-image-tools.mp4"
+            "06-free-ai-voice-tools.mp4"
+            "07-double-life-story.mp4"
+            "08-fake-marriage-story.mp4"
+            "09-ten-year-secret.mp4"
+          )
 
-      - name: Validate produced MP4 files
-        run: |
-          found=0
+          for i in "${!topics[@]}"; do
+            echo "::group::Generating video $((i+1))/9: ${topics[$i]}"
+            if python main.py --lang ar-TN --topic "${topics[$i]}" --runs 1 --fail-fast --output "${names[$i]}"; then
+              if [ -s "assets/final/${names[$i]}" ]; then
+                echo "VIDEO_OK=${names[$i]}"
+              else
+                echo "Expected output missing: ${names[$i]}"
+                failures=$((failures+1))
+              fi
+            else
+              echo "Generation failed: ${names[$i]}"
+              failures=$((failures+1))
+            fi
+            echo "::endgroup::"
+          done
+
+          count=0
           for file in assets/final/*.mp4; do
             [ -f "$file" ] || continue
-            found=1
-            test -s "$file"
+            count=$((count+1))
             ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$file"
           done
-          test "$found" -eq 1
+          echo "Generated MP4 count: $count"
+          echo "Failed video count: $failures"
+          if [ "$count" -lt 1 ] || [ "$failures" -gt 0 ] || [ "$count" -lt 9 ]; then
+            exit 1
+          fi
 
-      - name: Upload generated video and media credits
+      - name: Upload all generated videos and media credits
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: autoshorts-wikimedia-test
+          name: nine-arabic-shorts
           path: |
             assets/final/*.mp4
             assets/final/attributions/*.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
