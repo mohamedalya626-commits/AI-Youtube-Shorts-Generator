@@ -36,6 +36,9 @@ def _is_daily_quota_error(error):
     return (
         "per day limit exceeded" in message
         or "requests_per_day" in message
+        or "requestsperday" in message
+        or "generate_content_free_tier_requests" in message
+        or "generate_requests_per_day" in message
         or "daily quota" in message
     )
 
@@ -45,6 +48,10 @@ def _is_retryable(error):
     if _is_daily_quota_error(error):
         return False
     status = getattr(error, "code", None) or getattr(error, "status_code", None)
+    # 503 overload responses may still consume a request allowance; fail over
+    # immediately rather than burning quota on repeated retries.
+    if status == 503:
+        return False
     if status in RETRYABLE_STATUSES:
         return True
     # Not every client error exposes a numeric code, so fall back to the text.
