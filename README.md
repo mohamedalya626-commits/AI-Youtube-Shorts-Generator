@@ -196,8 +196,7 @@ Then open `http://<your-computer-ip>:8000` on the phone.
   would only make both slower. Starting one while another is going returns a
   clear error instead of queueing silently.
 - **`--host` other than `127.0.0.1` requires `APP_PASSWORD`.** The server
-  refuses to start otherwise: anyone who found the URL could spend your Gemini
-  and Pexels quota.
+  refuses to start otherwise: anyone who found the URL could spend your Gemini quota.
 - Set `FLASK_SECRET_KEY` too, otherwise the signing key is regenerated on every
   restart and you get logged out.
 
@@ -238,8 +237,8 @@ proxy's CA to certifi — `edge-tts` pins certifi's bundle directly, so without
 that last step every voiceover fails TLS verification and no audio is produced.
 
 The hook only runs when `CLAUDE_CODE_REMOTE=true`, so local machines are left
-alone. Put `GEMINI_API_KEY` and `PEXELS_API_KEY` in the environment config and a
-session comes up ready to run `python main.py`.
+alone. Put `GEMINI_API_KEY` in the environment config and a
+session comes up ready to run `python main.py`. Wikimedia Commons visuals need no key.
 
 ---
 
@@ -305,7 +304,7 @@ python main.py --runs 3 --upload             # batch, each one uploaded
 ### `asset_manager.py` (The Librarian)
 
 - **Input:** Visual keywords.
-- **Logic:** Searches Pexels for **Portrait (9:16)** videos. Downloads pairs of videos for every scene. Handles fallbacks (if Video B is missing, reuse Video A).
+- **Logic:** Searches Wikimedia Commons for licensed JPEG/PNG/WebP images, downloads pairs, and renders them into vertical motion clips. Stores attribution and license details in a sidecar text file. Handles fallbacks (if Visual B is missing, reuse Visual A).
 
 ### `composer.py` (The Editor)
 
