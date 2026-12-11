@@ -49,7 +49,7 @@ def preflight(args=None):
     if not shutil.which("ffprobe"):
         problems.append("ffprobe not found on PATH — it ships with ffmpeg.")
 
-    for key in ("GEMINI_API_KEY", "PEXELS_API_KEY"):
+    for key in ("GEMINI_API_KEY",):
         if not os.getenv(key):
             problems.append(f"{key} is not set — add it to your .env file.")
 
@@ -103,7 +103,7 @@ async def generate_one(args):
         print("❌ No scene produced audio.")
         return None
 
-    # 3. ASSETS: Get Stock Video
+    # 3. ASSETS: Get freely licensed Wikimedia Commons visuals
     asset_manager = AssetManager(job_id=job_id)
     assets_map = asset_manager.get_videos(script)
 
