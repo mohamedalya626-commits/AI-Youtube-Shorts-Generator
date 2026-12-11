@@ -75,6 +75,7 @@ class Composer:
                     .filter('scale', 1080, 1920, force_original_aspect_ratio='increase')
                     .filter('crop', 1080, 1920)
                     .filter('fps', fps=30, round='up')
+                    .filter('setsar', 1)
                 )
 
                 stream_b = (
@@ -84,6 +85,7 @@ class Composer:
                     .filter('scale', 1080, 1920, force_original_aspect_ratio='increase')
                     .filter('crop', 1080, 1920)
                     .filter('fps', fps=30, round='up')
+                    .filter('setsar', 1)
                 )
 
                 video_stream = ffmpeg.concat(stream_a, stream_b, v=1, a=0)
