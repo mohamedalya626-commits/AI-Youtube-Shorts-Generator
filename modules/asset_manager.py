@@ -103,9 +103,7 @@ class AssetManager:
         title_matched = tokens & set(re.findall(r"[a-z0-9]+", title))
         # At least two subject terms, with one appearing in the title.
         # A single highly specific named subject is also acceptable.
-        return (len(matched) >= 2 and bool(title_matched)) or (
-            len(tokens) == 1 and len(title_matched) == 1
-        )
+        return len(tokens) >= 2 and len(matched) >= 2 and bool(title_matched)
 
     def search_image(self, query):
         """Return only a subject-matched Commons image with a usable license."""
@@ -118,7 +116,7 @@ class AssetManager:
             "generator": "search",
             "gsrnamespace": 6,
             "gsrlimit": 30,
-            "gsrsearch": f'filetype:bitmap "{clean_query}"',
+            "gsrsearch": f"filetype:bitmap {clean_query}",
             "prop": "imageinfo",
             "iiprop": "url|mime|extmetadata",
             "iiurlwidth": 1600,
