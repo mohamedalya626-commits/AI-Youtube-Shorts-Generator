@@ -40,7 +40,7 @@ class AssetManager:
         value = (license_name or "").strip().lower()
         if not value:
             return False
-        if any(term in value for term in ("noncommercial", "non-commercial", "no derivatives", "no-derivatives", "nc-", "nd-")):
+        if any(term in value for term in ("noncommercial", "non-commercial", "no derivatives", "no-derivatives")) or re.search(r"\\b(?:nc|nd)\\b", value):
             return False
         return any(marker in value for marker in cls.ALLOWED_LICENSE_MARKERS)
 
