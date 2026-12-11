@@ -88,7 +88,12 @@ class ContentBrain:
         """
         Generates a structured JSON script with visual cues.
         """
-        lang_instruction = "Strictly in PORTUGUESE (Brasil)" if lang == "pt-BR" else "Strictly in ENGLISH"
+        lang_instruction = {
+            "en": "Strictly in English",
+            "pt-BR": "Strictly in Brazilian Portuguese",
+            "ar": "Strictly in clear, natural Modern Standard Arabic (العربية الفصحى المعاصرة)",
+            "ar-TN": "Strictly in natural Tunisian Arabic dialect (الدارجة التونسية), as spoken in Tunisia; avoid switching to Moroccan or Egyptian dialect",
+        }.get(lang, "Strictly in English")
         print(f"📝 Writing script in {lang} for: {topic}...")
         context_path = Path(__file__).resolve().parent.parent / "prompts" / "channel1_context.md"
         try:
@@ -197,7 +202,7 @@ class ContentBrain:
         print("❌ Script generation failed after 3 attempts.")
         return None
 
-    def generate_metadata(self, topic, script_data):
+    def generate_metadata(self, topic, script_data, lang="en"):
         """
         Writes the YouTube title, description and tags for a finished short.
         Falls back to the topic itself if the model misbehaves — a weak title is
@@ -205,16 +210,23 @@ class ContentBrain:
         """
         narration = " ".join(scene['text'] for scene in script_data)
 
+        metadata_language = {
+            "en": "English",
+            "pt-BR": "Brazilian Portuguese",
+            "ar": "Modern Standard Arabic",
+            "ar-TN": "Tunisian Arabic dialect",
+        }.get(lang, "English")
         prompt = f"""
-    Write YouTube Shorts metadata for this video.
+    Write YouTube Shorts metadata for this video in {metadata_language}.
 
     Topic: {topic}
     Narration: {narration}
 
     Rules:
+    - Write the title, description and tags entirely in {metadata_language}.
     - "title": under 80 characters, curiosity-driven, no clickbait punctuation spam.
     - "description": 2-3 sentences summarizing the video, then a blank line, then "#Shorts".
-    - "tags": 8-12 lowercase search keywords, no "#" prefix.
+    - "tags": 8-12 search keywords in {metadata_language}, no "#" prefix.
 
     Return ONLY strict JSON:
     {{"title": "...", "description": "...", "tags": ["...", "..."]}}
