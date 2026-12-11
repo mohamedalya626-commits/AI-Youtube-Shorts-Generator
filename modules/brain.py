@@ -28,7 +28,20 @@ def _get_model():
     # An unset CI variable arrives as an empty string, not as None.
     return os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
 
+def _is_daily_quota_error(error):
+    """Daily free-tier exhaustion cannot recover by retrying within this run."""
+    message = str(error).lower()
+    return (
+        "per day limit exceeded" in message
+        or "requests_per_day" in message
+        or "daily quota" in message
+    )
+
+
 def _is_retryable(error):
+    # A daily quota is a hard stop until the provider resets the allowance.
+    if _is_daily_quota_error(error):
+        return False
     status = getattr(error, "code", None) or getattr(error, "status_code", None)
     if status in RETRYABLE_STATUSES:
         return True
@@ -59,6 +72,9 @@ def _generate(prompt, retries=4):
         try:
             return client.models.generate_content(model=model, contents=prompt)
         except Exception as e:
+            if _is_daily_quota_error(e):
+                print("   ⛔ Gemini daily quota is exhausted; stopping retries for this run.")
+                raise
             if attempt == retries - 1 or not _is_retryable(e):
                 raise
             wait = _retry_delay(e) or 2 ** (attempt + 1)
@@ -128,6 +144,10 @@ class ContentBrain:
       - **visual_1:** Matches the *start* of the sentence.
       - **visual_2:** Matches the *end* of the sentence or provides a reaction/context.
     - **Strictly Literal:** If the text is "The economy crashed," do NOT search "sad man". Search "Stock market red chart".
+    - **Search Precision:** Use 3-6 concrete English words. Include the exact historical subject, place, object, or event whenever possible.
+    - **No Generic Filler:** Do not use generic "woman portrait", "man portrait", "office", "sad person", or unrelated mood imagery unless that exact person or setting is essential to the narrated fact.
+    - **Evidence-led visuals:** Prefer archival photographs, maps, original documents, named ships, archaeological sites, buildings, and physical objects directly tied to the topic.
+    - **Scene relevance:** Both visual searches must illustrate the actual narration, not merely share its mood or broad category.
 
     ### OUTPUT FORMAT (Strict JSON):
     [
