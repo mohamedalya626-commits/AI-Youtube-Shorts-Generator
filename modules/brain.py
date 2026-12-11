@@ -28,7 +28,20 @@ def _get_model():
     # An unset CI variable arrives as an empty string, not as None.
     return os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
 
+def _is_daily_quota_error(error):
+    """Daily free-tier exhaustion cannot recover by retrying within this run."""
+    message = str(error).lower()
+    return (
+        "per day limit exceeded" in message
+        or "requests_per_day" in message
+        or "daily quota" in message
+    )
+
+
 def _is_retryable(error):
+    # A daily quota is a hard stop until the provider resets the allowance.
+    if _is_daily_quota_error(error):
+        return False
     status = getattr(error, "code", None) or getattr(error, "status_code", None)
     if status in RETRYABLE_STATUSES:
         return True
@@ -59,6 +72,9 @@ def _generate(prompt, retries=4):
         try:
             return client.models.generate_content(model=model, contents=prompt)
         except Exception as e:
+            if _is_daily_quota_error(e):
+                print("   ⛔ Gemini daily quota is exhausted; stopping retries for this run.")
+                raise
             if attempt == retries - 1 or not _is_retryable(e):
                 raise
             wait = _retry_delay(e) or 2 ** (attempt + 1)
