@@ -1,164 +1,260 @@
+"""Free, keyless stock-image sourcing from Wikimedia Commons.
+
+Each still is rendered into a short vertical MP4 with a subtle Ken Burns move,
+so the existing A/B scene composer can keep working without Pexels credentials.
+"""
+import html
 import os
-import requests
 import random
+import re
+import uuid
+from urllib.parse import quote
+
+import ffmpeg
+import requests
 from dotenv import load_dotenv
 
+
 class AssetManager:
+    API_URL = "https://commons.wikimedia.org/w/api.php"
+    USER_AGENT = (
+        "AutoShortsAI/1.0 "
+        "(https://github.com/mohamedalya626-commits/AI-Youtube-Shorts-Generator)"
+    )
+    MIME_EXTENSIONS = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+    }
+
     def __init__(self, job_id=None):
         load_dotenv()
-        self.api_key = os.getenv("PEXELS_API_KEY")
-        if not self.api_key:
-            raise RuntimeError("PEXELS_API_KEY is not set. Create a .env file or set the environment variable before running.")
-        self.job_id = job_id or __import__('uuid').uuid4().hex
-        self.base_url = "https://api.pexels.com/videos/search"
-        self.headers = {
-            "Authorization": self.api_key
-        }
-        
-        # Ensure download directory exists
-        self.assets_dir = os.path.join(os.getcwd(), "assets", "work", "jobs", self.job_id, "video")
+        self.job_id = job_id or uuid.uuid4().hex
+        self.assets_dir = os.path.join(
+            os.getcwd(), "assets", "work", "jobs", self.job_id, "video"
+        )
+        self.attribution_dir = os.path.join(
+            os.getcwd(), "assets", "final", "attributions"
+        )
         os.makedirs(self.assets_dir, exist_ok=True)
+        os.makedirs(self.attribution_dir, exist_ok=True)
+        self.attribution_path = os.path.join(
+            self.attribution_dir, f"{self.job_id}.txt"
+        )
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": self.USER_AGENT})
+        self._attributions = []
 
-    def search_video(self, query, duration_min=4):
-        """
-        Searches Pexels for a portrait video matching the query.
-        Returns the download URL or None.
-        """
-        print(f"   🔍 Searching Pexels for: '{query}'...")
-        
-        params = {
-            "query": query,
-            "per_page": 5,        # Fetch top 5 results to pick from
-            "orientation": "portrait",
-            "size": "medium"      # 'medium' is usually HD ready, saves bandwidth
-        }
-        
-        try:
-            response = requests.get(self.base_url, headers=self.headers, params=params, timeout=10)
-            if response.status_code != 200:
-                print(f"      ⚠️ API Error: {response.status_code}")
-                return None
-                
-            data = response.json()
-            
-            if not data.get('videos'):
-                # Retry strategy: Simplify query if complex query fails
-                if " " in query:
-                    simple_query = query.split()[-1] # Try last word (usually the noun)
-                    print(f"      ⚠️ No results. Retrying with '{simple_query}'...")
-                    return self.search_video(simple_query)
-                return None
-            
-            # Filter logic: Prefer videos that aren't too short (at least 4 seconds)
-            valid_videos = [v for v in data['videos'] if v['duration'] >= duration_min]
-            
-            if not valid_videos:
-                valid_videos = data['videos'] # Fallback to whatever exists
-                
-            # Randomize selection
-            selected_video = random.choice(valid_videos)
-            
-            # Get best quality video file link
-            video_files = selected_video['video_files']
-            video_files.sort(key=lambda x: x['width'] * x['height'], reverse=True)
-            
-            download_link = video_files[0]['link']
-            return download_link
+    @staticmethod
+    def _clean_query(query):
+        query = re.sub(r"[^a-zA-Z0-9 -]", " ", str(query or ""))
+        query = re.sub(r"\s+", " ", query).strip()
+        return query[:120] or "historical archive"
 
-        except Exception as e:
-            print(f"      ❌ Error searching Pexels: {e}")
-            return None
+    @staticmethod
+    def _metadata_value(metadata, key, default="Not provided"):
+        value = metadata.get(key, {}).get("value", default)
+        value = re.sub(r"<[^>]+>", " ", str(value))
+        return html.unescape(re.sub(r"\s+", " ", value)).strip() or default
 
-    def download_video(self, url, filename):
-        """
-        Downloads the video content to a local file.
-        """
-        save_path = os.path.join(self.assets_dir, filename)
-        
-        # Caching strategy
-        if os.path.exists(save_path):
+    def search_image(self, query):
+        """Return one Commons image record with a usable thumbnail and license."""
+        clean_query = self._clean_query(query)
+        queries = [clean_query]
+        words = clean_query.split()
+        if len(words) > 1:
+            queries.append(words[-1])
+
+        for search_term in dict.fromkeys(queries):
+            print(f"   🔎 Searching Wikimedia Commons for: '{search_term}'...")
+            params = {
+                "action": "query",
+                "format": "json",
+                "formatversion": 2,
+                "generator": "search",
+                "gsrnamespace": 6,
+                "gsrlimit": 12,
+                "gsrsearch": f"filetype:bitmap {search_term}",
+                "prop": "imageinfo",
+                "iiprop": "url|mime|extmetadata",
+                "iiurlwidth": 1600,
+            }
+            try:
+                response = self.session.get(self.API_URL, params=params, timeout=25)
+                response.raise_for_status()
+                pages = response.json().get("query", {}).get("pages", [])
+            except (requests.RequestException, ValueError) as error:
+                print(f"      ⚠️ Wikimedia search failed: {error}")
+                continue
+
+            candidates = []
+            for page in pages:
+                image_info = (page.get("imageinfo") or [{}])[0]
+                mime = image_info.get("mime", "")
+                metadata = image_info.get("extmetadata", {})
+                license_name = self._metadata_value(metadata, "LicenseShortName", "")
+                thumbnail = image_info.get("thumburl") or image_info.get("url")
+                if mime not in self.MIME_EXTENSIONS or not thumbnail or not license_name:
+                    continue
+                candidates.append({
+                    "title": page.get("title", "Untitled file"),
+                    "url": thumbnail,
+                    "mime": mime,
+                    "metadata": metadata,
+                    "license": license_name,
+                    "page_url": "https://commons.wikimedia.org/wiki/"
+                                + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
+                })
+
+            if candidates:
+                return random.choice(candidates)
+
+        return None
+
+    def download_image(self, record, filename):
+        extension = self.MIME_EXTENSIONS[record["mime"]]
+        save_path = os.path.join(self.assets_dir, filename + extension)
+        if os.path.isfile(save_path) and os.path.getsize(save_path) > 0:
             return save_path
 
         temp_path = save_path + ".part"
         try:
-            with requests.get(url, stream=True, timeout=30) as r:
-                r.raise_for_status()
-                with open(temp_path, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=8192):
+            with self.session.get(record["url"], stream=True, timeout=45) as response:
+                response.raise_for_status()
+                with open(temp_path, "wb") as output:
+                    for chunk in response.iter_content(chunk_size=64 * 1024):
                         if chunk:
-                            f.write(chunk)
-            if not os.path.exists(temp_path) or os.path.getsize(temp_path) == 0:
-                raise RuntimeError("Downloaded file is empty")
+                            output.write(chunk)
+            if not os.path.isfile(temp_path) or os.path.getsize(temp_path) < 1024:
+                raise RuntimeError("Image download was empty or unexpectedly small")
             os.replace(temp_path, save_path)
             return save_path
-        except Exception as e:
-            try:
-                if os.path.exists(temp_path):
-                    os.remove(temp_path)
-            except OSError:
-                pass
-            print(f"      ❌ Error downloading {filename}: {e}")
+        except Exception as error:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            print(f"      ❌ Image download failed: {error}")
             return None
 
+    def render_image_clip(self, image_path, filename, duration=6):
+        """Turn one still into a 9:16 H.264 clip with a gentle zoom."""
+        output_path = os.path.join(self.assets_dir, filename)
+        if os.path.isfile(output_path) and os.path.getsize(output_path) > 0:
+            return output_path
+
+        try:
+            frames = max(90, int(duration * 30))
+            video = (
+                ffmpeg.input(image_path)
+                .filter(
+                    "scale", 1080, 1920,
+                    force_original_aspect_ratio="increase"
+                )
+                .filter("crop", 1080, 1920)
+                .filter(
+                    "zoompan",
+                    z="min(zoom+0.00035,1.06)",
+                    x="iw/2-(iw/zoom/2)",
+                    y="ih/2-(ih/zoom/2)",
+                    d=frames,
+                    s="1080x1920",
+                    fps=30,
+                )
+            )
+            (
+                ffmpeg.output(
+                    video,
+                    output_path,
+                    vcodec="libx264",
+                    pix_fmt="yuv420p",
+                    r=30,
+                    t=duration,
+                    movflags="+faststart",
+                )
+                .overwrite_output()
+                .run(quiet=True)
+            )
+            if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+                raise RuntimeError("FFmpeg did not create a non-empty video")
+            return output_path
+        except ffmpeg.Error as error:
+            details = error.stderr.decode("utf-8", errors="replace") if error.stderr else str(error)
+            print(f"      ❌ Still-image render failed: {details[-1200:]}")
+            return None
+
+    def _record_attribution(self, record):
+        metadata = record["metadata"]
+        author = self._metadata_value(metadata, "Artist")
+        credit = self._metadata_value(metadata, "Credit")
+        license_url = self._metadata_value(metadata, "LicenseUrl", "See source page")
+        line = (
+            f"Title: {record['title']}\n"
+            f"Author: {author}\n"
+            f"Credit: {credit}\n"
+            f"License: {record['license']} ({license_url})\n"
+            f"Source: {record['page_url']}\n"
+        )
+        if line not in self._attributions:
+            self._attributions.append(line)
+
+    def _save_attributions(self):
+        if not self._attributions:
+            return
+        with open(self.attribution_path, "w", encoding="utf-8") as output:
+            output.write(
+                "Media attribution for this generated video. Preserve these credits "
+                "when publishing or redistributing the video.\n\n"
+            )
+            output.write("\n".join(self._attributions))
+
     def get_videos(self, script_data):
-        """
-        NEW LOGIC: Downloads TWO videos per scene (A and B).
-        Returns a list of tuples: [(path_a, path_b), (path_a, path_b), ...]
-        """
-        print("🎥 Starting Double-Feature Video Download...")
+        """Return two generated MP4 clips per scene, matching Composer's interface."""
+        print("🎞️ Building scene clips from Wikimedia Commons (no API key required)...")
         video_pairs = []
 
         for scene in script_data:
-            scene_id = scene['id']
-            
-            # 1. Get Search Terms
-            # Fallback to 'keywords' if visual_1/2 don't exist (compatibility mode)
-            query_a = scene.get('visual_1', scene.get('keywords', 'abstract'))
-            query_b = scene.get('visual_2', query_a) # Use A if B is missing
-            
-            # 2. Search & Download Clip A
-            url_a = self.search_video(query_a)
-            path_a = None
-            if url_a:
-                path_a = self.download_video(url_a, f"scene_{scene_id}_a.mp4")
-            
-            # 3. Search & Download Clip B
-            url_b = self.search_video(query_b)
-            path_b = None
-            if url_b:
-                path_b = self.download_video(url_b, f"scene_{scene_id}_b.mp4")
-            
-            # 4. Fallback Logic (Self-Healing)
-            # If B fails, use A twice. If A fails, use B twice.
-            if not path_a and path_b: 
-                path_a = path_b
-                print(f"      ⚠️ Scene {scene_id} Clip A missing. Using Clip B for both.")
-            if not path_b and path_a: 
-                path_b = path_a
-                print(f"      ⚠️ Scene {scene_id} Clip B missing. Using Clip A for both.")
+            scene_id = scene["id"]
+            query_a = scene.get("visual_1", scene.get("keywords", "historical archive"))
+            query_b = scene.get("visual_2", query_a)
+            paths = []
 
-            # 5. Final Check
+            for suffix, query in (("a", query_a), ("b", query_b)):
+                record = self.search_image(query)
+                if not record:
+                    paths.append(None)
+                    continue
+                image_path = self.download_image(record, f"scene_{scene_id}_{suffix}")
+                clip_path = (
+                    self.render_image_clip(image_path, f"scene_{scene_id}_{suffix}.mp4")
+                    if image_path else None
+                )
+                if clip_path:
+                    self._record_attribution(record)
+                paths.append(clip_path)
+
+            path_a, path_b = paths
+            if not path_a and path_b:
+                path_a = path_b
+            if not path_b and path_a:
+                path_b = path_a
+
             if path_a and path_b:
                 video_pairs.append((path_a, path_b))
-                print(f"   ✅ Scene {scene_id} Ready (A + B).")
+                print(f"   ✅ Scene {scene_id} ready.")
             else:
-                print(f"   ❌ Scene {scene_id} Completely Failed (No videos found).")
                 video_pairs.append(None)
+                print(f"   ❌ Scene {scene_id} has no usable Commons image.")
 
+        self._save_attributions()
+        if self._attributions:
+            print(f"🧾 Media credits saved to: {self.attribution_path}")
         return video_pairs
 
-# --- TESTING ---
+
 if __name__ == "__main__":
     manager = AssetManager()
-    
-    # Test with new dual-visual format
-    test_script = [
-        {
-            "id": 1, 
-            "visual_1": "cyberpunk city neon", 
-            "visual_2": "hacker typing computer"
-        }
-    ]
-    
-    results = manager.get_videos(test_script)
-    print("🎥 Assets Downloaded:", results)
+    demo = [{
+        "id": 1,
+        "visual_1": "Mary Celeste ship",
+        "visual_2": "Atlantic ocean sailing ship",
+    }]
+    print(manager.get_videos(demo))

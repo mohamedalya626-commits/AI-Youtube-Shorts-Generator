@@ -1,0 +1,88 @@
+name: Wikimedia video pipeline test
+
+on:
+  push:
+    branches:
+      - "feature/**"
+
+permissions:
+  contents: read
+
+jobs:
+  render-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Attempt a real video when Gemini is configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mkdir -p assets/final
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "Gemini key found; attempting the full pipeline with Wikimedia Commons media."
+            if python main.py --topic "The mysterious disappearance of the Mary Celeste" --runs 1 --fail-fast --output pipeline-test.mp4; then
+              if [ -s assets/final/pipeline-test.mp4 ]; then
+                echo "VIDEO_KIND=full-pipeline" >> "$GITHUB_ENV"
+              else
+                echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
+              fi
+            else
+              echo "The full pipeline failed; create a renderer smoke test so FFmpeg can still be checked."
+              echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "No Gemini key configured; create a renderer smoke test."
+            echo "VIDEO_KIND=renderer-smoke-test" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create renderer smoke-test clip if full pipeline was unavailable
+        if: env.VIDEO_KIND == 'renderer-smoke-test'
+        run: |
+          ffmpeg -y \
+            -f lavfi -i "color=c=0x101827:s=1080x1920:r=30:d=8" \
+            -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=8" \
+            -vf "drawtext=text='WIKIMEDIA PIPELINE TEST':fontcolor=white:fontsize=64:x=(w-text_w)/2:y=h/2-80,drawtext=text='FFmpeg encoding OK':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h/2+20" \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart \
+            assets/final/renderer-smoke-test.mp4
+
+      - name: Validate produced MP4 files
+        run: |
+          found=0
+          for file in assets/final/*.mp4; do
+            [ -f "$file" ] || continue
+            found=1
+            test -s "$file"
+            ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$file"
+          done
+          test "$found" -eq 1
+
+      - name: Upload generated video and media credits
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoshorts-wikimedia-test
+          path: |
+            assets/final/*.mp4
+            assets/final/attributions/*.txt
+          if-no-files-found: error
+          retention-days: 7

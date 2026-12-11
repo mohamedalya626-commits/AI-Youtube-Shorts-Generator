@@ -2,6 +2,7 @@ import os
 import json
 import re
 import time
+from pathlib import Path
 from google import genai
 from dotenv import load_dotenv
 
@@ -89,13 +90,21 @@ class ContentBrain:
         """
         lang_instruction = "Strictly in PORTUGUESE (Brasil)" if lang == "pt-BR" else "Strictly in ENGLISH"
         print(f"📝 Writing script in {lang} for: {topic}...")
+        context_path = Path(__file__).resolve().parent.parent / "prompts" / "channel1_context.md"
+        try:
+            channel_context = context_path.read_text(encoding="utf-8")
+        except OSError:
+            channel_context = ""
         prompt = f"""
+    CHANNEL EDITORIAL CONTEXT:
+    {channel_context}
+
     You are the lead scriptwriter for a high-retention "Edutainment" YouTube Shorts channel.
     Topic: {topic}
 
     ### GOAL:
     Create a script where every sentence has a "Visual Switch". 
-    To keep retention high, we need TWO different stock videos for every single scene.
+    To keep retention high, we need TWO distinct, historically relevant visual searches for every scene.
 
     ### 1. SCRIPT REQUIREMENTS (The Voiceover):
     - **Language:** Write the text strictly in {lang_instruction}.
@@ -105,7 +114,7 @@ class ContentBrain:
     - **Flow:** Hook -> Context -> Mechanism (How it works) -> Twist -> Outro.
 
     ### 2. VISUAL REQUIREMENTS (Dual Visuals):
-    - For EVERY scene, provide TWO distinct search terms in **ENGLISH** (Pexels works best in English):
+    - For EVERY scene, provide TWO distinct search terms in **ENGLISH** (Wikimedia Commons search works best with concise English terms):
       - **visual_1:** Matches the *start* of the sentence.
       - **visual_2:** Matches the *end* of the sentence or provides a reaction/context.
     - **Strictly Literal:** If the text is "The economy crashed," do NOT search "sad man". Search "Stock market red chart".
@@ -138,7 +147,7 @@ class ContentBrain:
     #    - Use **Power Words**: Instead of "big," use "colossal." Instead of "scary," use "terrifying."
     #    - The vibe should be "Mystery Documentary" (like Vox or National Geographic but faster).
     # 3. **Length:** Exactly **8 to 9 scenes**. Total read time 40-50 seconds.
-    # 4. **Visual Strategy:** Keywords must be optimized for Pexels Stock Footage.
+    # 4. **Visual Strategy:** Keywords must describe historically relevant imagery that can be found in Wikimedia Commons.
     #    - Use simple, broad nouns: "storm clouds", "ancient ruins", "laboratory microscope".
     #    - Avoid complex actions or specific people.
     

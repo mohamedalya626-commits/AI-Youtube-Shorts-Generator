@@ -3,7 +3,7 @@
 ![Views](https://komarev.com/ghpvc/?username=SaarD00-AI-Youtube-Shorts-Generator&style=for-the-badge&color=blue)
 
 
-**AutoShorts AI** is a Python pipeline that creates viral-style "Faceless" YouTube Shorts and TikToks from a topic. It handles the production chain: AI topic/script generation, voiceover generation, stock footage sourcing, and FFmpeg editing with transitions and avatar injection.
+**AutoShorts AI** is a Python pipeline that creates viral-style "Faceless" YouTube Shorts and TikToks from a topic. It handles the production chain: AI topic/script generation, voiceover generation, Wikimedia Commons image sourcing, and FFmpeg editing with transitions and avatar injection.
 
 ---
 
@@ -11,7 +11,7 @@
 
 - **🧠 Intelligent Scriptwriting:** Uses **Google Gemini 2.0 Flash** to write engaging, "Edutainment" style scripts (Vox/Kurzgesagt style) with strict storytelling structures (Hook → Context → Mechanism → Twist).
 - **🗣️ Voiceovers:** Generates narration with `edge-tts`.
-- **🎞️ Dual-Visual System:** Automatically searches and downloads **two distinct stock videos** per scene from **Pexels**, creating a dynamic "A/B Split" visual style to maximize viewer retention.
+- **🎞️ Dual-Visual System:** Automatically finds **two reusable images** per scene on **Wikimedia Commons** (no API key required), then renders each as a short vertical motion clip for the existing A/B visual rhythm. Media credits and license details are saved alongside the final output.
 - **✂️ Advanced FFmpeg Editing:**
 - **Smart Trimming:** Syncs video perfectly to audio duration.
 - **A/B Splitting:** Cuts every scene in half, switching visuals mid-sentence.
@@ -39,7 +39,7 @@ Automated-YT-Shorts-AI/
 ├── modules/                 # Core Logic Modules
 │   ├── brain.py             # AI Scriptwriter (Gemini)
 │   ├── audio.py             # Voice generator (edge-tts)
-│   ├── asset_manager.py     # Pexels Downloader (Dual-Visual logic)
+│   ├── asset_manager.py     # Wikimedia Commons image search + clip renderer
 │   └── composer.py          # FFmpeg Video Editor (Stitching & Transitions)
 │
 ├── main.py                  # Entry point (Orchestrator)
@@ -60,7 +60,7 @@ Automated-YT-Shorts-AI/
 3. **API Keys:**
 
 - **Google Gemini API Key** (Free tier available).
-- **Pexels API Key** (Free).
+- No stock-media API key is required. Visuals are sourced from Wikimedia Commons.
 - No Ngrok token is required for the default voiceover path. The current pipeline uses `edge-tts`.
 
 ---
@@ -112,7 +112,7 @@ cp .env.example .env
 Required:
 
 - `GEMINI_API_KEY` for script generation
-- `PEXELS_API_KEY` for stock video search/download
+- Wikimedia Commons media search (no API key required)
 
 Optional:
 
@@ -131,7 +131,7 @@ python main.py
 
 ```
 
-1. The AI picks a trending topic, writes the script, generates the audio, downloads stock footage, and edits the video.
+1. The AI picks a topic, writes the script, generates narration, retrieves Wikimedia Commons images, renders motion clips, and edits the video.
 2. The final video is saved to `assets/final/` with a timestamped name (e.g. `short_20260812_1930.mp4`).
 
 ### Automated / Unattended Runs
@@ -196,8 +196,7 @@ Then open `http://<your-computer-ip>:8000` on the phone.
   would only make both slower. Starting one while another is going returns a
   clear error instead of queueing silently.
 - **`--host` other than `127.0.0.1` requires `APP_PASSWORD`.** The server
-  refuses to start otherwise: anyone who found the URL could spend your Gemini
-  and Pexels quota.
+  refuses to start otherwise: anyone who found the URL could spend your Gemini quota.
 - Set `FLASK_SECRET_KEY` too, otherwise the signing key is regenerated on every
   restart and you get logged out.
 
@@ -238,8 +237,8 @@ proxy's CA to certifi — `edge-tts` pins certifi's bundle directly, so without
 that last step every voiceover fails TLS verification and no audio is produced.
 
 The hook only runs when `CLAUDE_CODE_REMOTE=true`, so local machines are left
-alone. Put `GEMINI_API_KEY` and `PEXELS_API_KEY` in the environment config and a
-session comes up ready to run `python main.py`.
+alone. Put `GEMINI_API_KEY` in the environment config and a
+session comes up ready to run `python main.py`. Wikimedia Commons visuals need no key.
 
 ---
 
@@ -305,7 +304,7 @@ python main.py --runs 3 --upload             # batch, each one uploaded
 ### `asset_manager.py` (The Librarian)
 
 - **Input:** Visual keywords.
-- **Logic:** Searches Pexels for **Portrait (9:16)** videos. Downloads pairs of videos for every scene. Handles fallbacks (if Video B is missing, reuse Video A).
+- **Logic:** Searches Wikimedia Commons for licensed JPEG/PNG/WebP images, downloads pairs, and renders them into vertical motion clips. Stores attribution and license details in a sidecar text file. Handles fallbacks (if Visual B is missing, reuse Visual A).
 
 ### `composer.py` (The Editor)
 
@@ -341,3 +340,12 @@ python main.py --runs 3 --upload             # batch, each one uploaded
 ## 📜 License
 
 This project is open-source. Feel free to modify and build your own automation empire!
+
+
+## 🖼️ Free Media and Attribution
+
+The visual pipeline uses the public Wikimedia Commons API and does not require a Pexels key. Search results are filtered to supported JPEG/PNG/WebP images with license metadata. Each image is rendered into a vertical H.264 clip with a subtle zoom so it remains compatible with the existing scene composer.
+
+For every run, the generator writes a media-credit sidecar file under `assets/final/attributions/`. Review and preserve those credits when publishing. Check the individual file's source page and license terms before reuse; attribution requirements vary by file. Wikimedia Commons availability and API limits are outside this project's control.
+
+Only `GEMINI_API_KEY` is required for AI script generation. Voice generation continues to use `edge-tts`.
