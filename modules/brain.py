@@ -144,6 +144,10 @@ class ContentBrain:
       - **visual_1:** Matches the *start* of the sentence.
       - **visual_2:** Matches the *end* of the sentence or provides a reaction/context.
     - **Strictly Literal:** If the text is "The economy crashed," do NOT search "sad man". Search "Stock market red chart".
+    - **Search Precision:** Use 3-6 concrete English words. Include the exact historical subject, place, object, or event whenever possible.
+    - **No Generic Filler:** Do not use generic "woman portrait", "man portrait", "office", "sad person", or unrelated mood imagery unless that exact person or setting is essential to the narrated fact.
+    - **Evidence-led visuals:** Prefer archival photographs, maps, original documents, named ships, archaeological sites, buildings, and physical objects directly tied to the topic.
+    - **Scene relevance:** Both visual searches must illustrate the actual narration, not merely share its mood or broad category.
 
     ### OUTPUT FORMAT (Strict JSON):
     [
