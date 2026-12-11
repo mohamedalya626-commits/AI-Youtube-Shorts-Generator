@@ -65,6 +65,18 @@ Automated-YT-Shorts-AI/
 
 ---
 
+## 🎯 Channel 1 Editorial Direction
+
+This project is configured for an English-language faceless Shorts channel focused on **Unsolved Mysteries & Strange History**.
+
+Editorial rules:
+- Prefer documented historical mysteries, unusual discoveries, lost places, and evidence-based puzzles.
+- Do not present folklore, speculation, or conspiracy theories as proven facts.
+- Use clear English narration and searchable, literal English visual keywords.
+- Check factual claims against reliable sources before publishing; AI topic selection is a starting point, not fact-checking.
+
+The pipeline defaults to English. You can still explicitly select Portuguese with `--lang pt-BR`.
+
 ## 🚀 Installation
 
 ### 1. Clone the Repository
@@ -144,6 +156,7 @@ python main.py --voice en-GB-SoniaNeural --output daily_short.mp4
 | Flag | Purpose |
 | --- | --- |
 | `--topic` | Skip the AI topic picker and use your own topic. |
+| `--lang` | Script and voiceover language: `en` (default) or `pt-BR`. |
 | `--runs N` | Generate N videos in one invocation (default `1`). |
 | `--voice` | Any `edge-tts` voice (default `en-US-AvaNeural`). |
 | `--output` | Output filename for a single run (default: timestamped). |
