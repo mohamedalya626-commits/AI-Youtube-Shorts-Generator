@@ -54,21 +54,21 @@ class SanitizeScriptTests(unittest.TestCase):
                 self.models = FakeModels()
 
         client = FakeClient()
-        with patch("modules.brain._get_client", return_value=client), \\
-             patch("modules.brain._model_candidates", return_value=["model-primary", "model-backup"]):
-            result = _generate("test prompt")
+        with patch("modules.brain._get_client", return_value=client):
+            with patch("modules.brain._model_candidates", return_value=["model-primary", "model-backup"]):
+                result = _generate("test prompt")
         self.assertEqual(result.text, "ok")
         self.assertEqual(client.models.calls, ["model-primary", "model-backup"])
 
     def test_script_cache_avoids_second_gemini_request(self):
         scene = [{"id": 1, "text": "A short test scene", "visual_1": "historic ship", "visual_2": "archival ship photo"}]
         response = SimpleNamespace(text=json.dumps(scene))
-        with tempfile.TemporaryDirectory() as cache_dir, \\
-             patch.dict(os.environ, {"SCRIPT_CACHE_DIR": cache_dir}, clear=False), \\
-             patch("modules.brain._generate", return_value=response) as generate:
-            brain = ContentBrain()
-            first = brain.generate_script("Test topic", lang="ar-TN")
-            second = brain.generate_script("Test topic", lang="ar-TN")
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with patch.dict(os.environ, {"SCRIPT_CACHE_DIR": cache_dir}, clear=False):
+                with patch("modules.brain._generate", return_value=response) as generate:
+                    brain = ContentBrain()
+                    first = brain.generate_script("Test topic", lang="ar-TN")
+                    second = brain.generate_script("Test topic", lang="ar-TN")
         self.assertEqual(first, second)
         self.assertEqual(generate.call_count, 1)
 
