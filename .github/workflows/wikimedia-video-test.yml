@@ -8,6 +8,8 @@ on:
   pull_request:
     branches:
       - "feature/**"
+      - "Main"
+      - "main"
 
 permissions:
   contents: read
@@ -64,7 +66,7 @@ jobs:
           PY
 
       - name: Generate nine full Arabic videos
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/fix/gemini-daily-quota-backoff'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/fix/')
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash

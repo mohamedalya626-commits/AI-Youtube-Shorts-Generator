@@ -58,87 +58,109 @@ class AssetManager:
 
     @staticmethod
     def _candidate_score(query, page, metadata):
-        """Rank Commons hits by how closely their title/description match the query."""
-        query_terms = [
+        """Score only literal subject evidence in Commons metadata."""
+        stopwords = {
+            "the", "and", "for", "with", "from", "into", "over", "under",
+            "photo", "image", "picture", "view", "historic", "historical",
+            "old", "new", "ancient", "modern", "aerial", "drone", "close",
+            "wide", "shot", "at", "sea", "of", "in", "on", "by"
+        }
+        tokens = [
             token for token in re.findall(r"[a-z0-9]+", str(query or "").lower())
-            if len(token) > 2
+            if len(token) > 2 and token not in stopwords
         ]
         title = str(page.get("title", "")).lower()
         description = AssetManager._metadata_value(metadata, "ImageDescription", "")
         object_name = AssetManager._metadata_value(metadata, "ObjectName", "")
         categories = AssetManager._metadata_value(metadata, "Categories", "")
         searchable = f"{title} {description} {object_name} {categories}".lower()
-        score = 0
-        for term in set(query_terms):
-            if term in title:
-                score += 4
-            elif term in searchable:
-                score += 2
-        normalized_query = " ".join(query_terms)
-        if normalized_query and normalized_query in searchable:
-            score += 6
-        return score
+        title_tokens = set(re.findall(r"[a-z0-9]+", title))
+        searchable_tokens = set(re.findall(r"[a-z0-9]+", searchable))
+        matched = set(tokens) & searchable_tokens
+        title_matches = set(tokens) & title_tokens
+        # Strongly reward the actual named subject in the file title.
+        return len(matched) * 3 + len(title_matches) * 4
+
+    @staticmethod
+    def _is_relevant_candidate(query, page, metadata):
+        """Reject mood-only/category-only matches instead of filling with junk."""
+        stopwords = {
+            "the", "and", "for", "with", "from", "into", "over", "under",
+            "photo", "image", "picture", "view", "historic", "historical",
+            "old", "new", "ancient", "modern", "aerial", "drone", "close",
+            "wide", "shot", "at", "sea", "of", "in", "on", "by"
+        }
+        tokens = {
+            token for token in re.findall(r"[a-z0-9]+", str(query or "").lower())
+            if len(token) > 2 and token not in stopwords
+        }
+        title = str(page.get("title", "")).lower()
+        description = AssetManager._metadata_value(metadata, "ImageDescription", "")
+        object_name = AssetManager._metadata_value(metadata, "ObjectName", "")
+        categories = AssetManager._metadata_value(metadata, "Categories", "")
+        searchable = f"{title} {description} {object_name} {categories}".lower()
+        matched = tokens & set(re.findall(r"[a-z0-9]+", searchable))
+        title_matched = tokens & set(re.findall(r"[a-z0-9]+", title))
+        # At least two subject terms, with one appearing in the title.
+        # A single highly specific named subject is also acceptable.
+        return len(tokens) >= 2 and len(matched) >= 2 and bool(title_matched)
 
     def search_image(self, query):
-        """Return one Commons image record with a usable thumbnail and license."""
+        """Return only a subject-matched Commons image with a usable license."""
         clean_query = self._clean_query(query)
-        queries = [clean_query]
-        words = clean_query.split()
-        if len(words) > 1:
-            queries.append(words[-1])
+        print(f"   🔎 Searching Wikimedia Commons for exact subject: '{clean_query}'...")
+        params = {
+            "action": "query",
+            "format": "json",
+            "formatversion": 2,
+            "generator": "search",
+            "gsrnamespace": 6,
+            "gsrlimit": 30,
+            "gsrsearch": f"filetype:bitmap {clean_query}",
+            "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata",
+            "iiurlwidth": 1600,
+        }
+        try:
+            response = self.session.get(self.API_URL, params=params, timeout=25)
+            response.raise_for_status()
+            pages = response.json().get("query", {}).get("pages", [])
+        except (requests.RequestException, ValueError) as error:
+            print(f"      ⚠️ Wikimedia search failed: {error}")
+            return None
 
-        for search_term in dict.fromkeys(queries):
-            print(f"   🔎 Searching Wikimedia Commons for: '{search_term}'...")
-            params = {
-                "action": "query",
-                "format": "json",
-                "formatversion": 2,
-                "generator": "search",
-                "gsrnamespace": 6,
-                "gsrlimit": 12,
-                "gsrsearch": f"filetype:bitmap {search_term}",
-                "prop": "imageinfo",
-                "iiprop": "url|mime|extmetadata",
-                "iiurlwidth": 1600,
-            }
-            try:
-                response = self.session.get(self.API_URL, params=params, timeout=25)
-                response.raise_for_status()
-                pages = response.json().get("query", {}).get("pages", [])
-            except (requests.RequestException, ValueError) as error:
-                print(f"      ⚠️ Wikimedia search failed: {error}")
+        candidates = []
+        for page in pages:
+            image_info = (page.get("imageinfo") or [{}])[0]
+            mime = image_info.get("mime", "")
+            metadata = image_info.get("extmetadata", {})
+            license_name = self._metadata_value(metadata, "LicenseShortName", "")
+            thumbnail = image_info.get("thumburl") or image_info.get("url")
+            if mime not in self.MIME_EXTENSIONS or not thumbnail or not license_name:
                 continue
+            if not self._is_relevant_candidate(clean_query, page, metadata):
+                print(f"      🚫 Rejected weak visual match: {page.get('title', 'Untitled file')}")
+                continue
+            candidates.append({
+                "title": page.get("title", "Untitled file"),
+                "url": thumbnail,
+                "mime": mime,
+                "metadata": metadata,
+                "license": license_name,
+                "page_url": "https://commons.wikimedia.org/wiki/"
+                            + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
+                "_relevance": self._candidate_score(clean_query, page, metadata),
+            })
 
-            candidates = []
-            for page in pages:
-                image_info = (page.get("imageinfo") or [{}])[0]
-                mime = image_info.get("mime", "")
-                metadata = image_info.get("extmetadata", {})
-                license_name = self._metadata_value(metadata, "LicenseShortName", "")
-                thumbnail = image_info.get("thumburl") or image_info.get("url")
-                if mime not in self.MIME_EXTENSIONS or not thumbnail or not license_name:
-                    continue
-                candidates.append({
-                    "title": page.get("title", "Untitled file"),
-                    "url": thumbnail,
-                    "mime": mime,
-                    "metadata": metadata,
-                    "license": license_name,
-                    "page_url": "https://commons.wikimedia.org/wiki/"
-                                + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
-                    "_relevance": self._candidate_score(search_term, page, metadata),
-                })
+        if not candidates:
+            print(f"      ❌ No sufficiently relevant licensed image found for: {clean_query}")
+            return None
 
-            if candidates:
-                # Wikimedia already returns relevance-ranked results. Use metadata
-                # overlap to improve that ordering; never randomly pick an unrelated hit.
-                candidates.sort(key=lambda item: item["_relevance"], reverse=True)
-                selected = candidates[0]
-                selected.pop("_relevance", None)
-                print(f"      🎯 Selected relevant image: {selected['title']}")
-                return selected
-
-        return None
+        candidates.sort(key=lambda item: item["_relevance"], reverse=True)
+        selected = candidates[0]
+        selected.pop("_relevance", None)
+        print(f"      🎯 Selected subject-matched image: {selected['title']}")
+        return selected
 
     def download_image(self, record, filename):
         extension = self.MIME_EXTENSIONS[record["mime"]]
@@ -261,12 +283,8 @@ class AssetManager:
                 paths.append(clip_path)
 
             path_a, path_b = paths
-            if not path_a and path_b:
-                path_a = path_b
-            if not path_b and path_a:
-                path_b = path_a
-
-            if path_a and path_b:
+            # Do not duplicate one still to disguise a missing second visual.
+            if path_a and path_b and os.path.realpath(path_a) != os.path.realpath(path_b):
                 video_pairs.append((path_a, path_b))
                 print(f"   ✅ Scene {scene_id} ready.")
             else:

@@ -148,6 +148,8 @@ class ContentBrain:
     - **No Generic Filler:** Do not use generic "woman portrait", "man portrait", "office", "sad person", or unrelated mood imagery unless that exact person or setting is essential to the narrated fact.
     - **Evidence-led visuals:** Prefer archival photographs, maps, original documents, named ships, archaeological sites, buildings, and physical objects directly tied to the topic.
     - **Scene relevance:** Both visual searches must illustrate the actual narration, not merely share its mood or broad category.
+    - **No fabricated specificity:** Never invent a named person, ship, location, photograph, or historical artifact that the narration does not mention.
+    - **Searchable evidence:** Prefer the exact named subject and physical evidence; do not use generic portraits, cinematic stock phrases, or mood words as substitutes.
 
     ### OUTPUT FORMAT (Strict JSON):
     [

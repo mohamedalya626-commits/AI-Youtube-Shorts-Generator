@@ -30,6 +30,28 @@ class WikimediaRelevanceTests(unittest.TestCase):
 
         score = AssetManager._candidate_score(query, page, metadata)
         self.assertGreater(score, 0)
+        self.assertTrue(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_unrelated_portrait_is_rejected_even_if_commons_returns_it_first(self):
+        query = "Mary Celeste sailing ship Atlantic"
+        page = {"title": "File:Woman portrait in studio.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Portrait of a woman in a studio"},
+            "Categories": {"value": "People, portraits, women"},
+        }
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_exact_subject_terms_are_required(self):
+        query = "Pompeii Roman archaeological site"
+        page = {"title": "File:Generic Italian woman portrait.jpg"}
+        metadata = {"ImageDescription": {"value": "Portrait in Italy"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_generic_mood_terms_do_not_validate_a_portrait(self):
+        query = "mysterious dramatic cinematic scene"
+        page = {"title": "File:Portrait of a man.jpg"}
+        metadata = {"ImageDescription": {"value": "Portrait of a man"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
 
 if __name__ == "__main__":
