@@ -1,6 +1,5 @@
 import os
 import random
-import textwrap
 import ffmpeg
 
 class Composer:
@@ -47,10 +46,10 @@ class Composer:
         subtitle_name = f"caption_{scene.get('id', 'scene')}.txt"
         subtitle_path = os.path.join(self.temp_dir, subtitle_name)
         with open(subtitle_path, "w", encoding="utf-8") as caption_file:
-            caption_file.write("\\n".join(lines))
+            caption_file.write("\n".join(lines))
 
         # A relative forward-slash path avoids FFmpeg's Windows drive-colon parsing.
-        subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\\\", "/").replace("\\\\", "/")
+        subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\", "/")
         font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
         options = {
             "textfile": subtitle_ref,
