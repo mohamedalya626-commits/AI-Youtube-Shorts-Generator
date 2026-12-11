@@ -1,0 +1,78 @@
+name: Test video render
+
+on:
+  push:
+    branches:
+      - "test-video/**"
+
+permissions:
+  contents: read
+
+jobs:
+  render-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Attempt one real pipeline video when API secrets are configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          mkdir -p assets/final
+          if [ -n "$GEMINI_API_KEY" ] && [ -n "$PEXELS_API_KEY" ]; then
+            echo "API credentials found; attempting the actual video pipeline."
+            python main.py --topic "The mysterious disappearance of the Mary Celeste" --runs 1 --fail-fast --output assets/final/pipeline-test.mp4
+            if [ -s assets/final/pipeline-test.mp4 ]; then
+              echo "VIDEO_KIND=full-pipeline" >> "$GITHUB_ENV"
+            else
+              echo "Actual pipeline did not produce a non-empty MP4; creating a renderer smoke-test clip."
+              echo "VIDEO_KIND=ffmpeg-smoke-test" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "Gemini/Pexels secrets are not configured; creating an FFmpeg renderer smoke-test clip."
+            echo "VIDEO_KIND=ffmpeg-smoke-test" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create renderer smoke-test clip if full pipeline was unavailable
+        if: env.VIDEO_KIND == 'ffmpeg-smoke-test'
+        run: |
+          ffmpeg -y \
+            -f lavfi -i "color=c=0x101827:s=1080x1920:r=30:d=8" \
+            -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=8" \
+            -vf "drawtext=text='AUTOSHORTS TEST RENDER':fontcolor=white:fontsize=64:x=(w-text_w)/2:y=h/2-80,drawtext=text='FFmpeg encoding OK':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h/2+20" \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart \
+            assets/final/renderer-smoke-test.mp4
+
+      - name: Validate produced MP4
+        run: |
+          test -n "$(find assets/final -maxdepth 1 -name '*.mp4' -type f -size +0c -print -quit)"
+          for file in assets/final/*.mp4; do
+            [ -f "$file" ] || continue
+            ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$file"
+          done
+
+      - name: Upload test video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoshorts-test-video
+          path: assets/final/*.mp4
+          if-no-files-found: error
+          retention-days: 7
