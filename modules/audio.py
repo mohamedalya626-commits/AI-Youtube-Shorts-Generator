@@ -4,7 +4,9 @@ import edge_tts
 import shutil
 import subprocess
 import wave
+import re
 from mutagen.mp3 import MP3
+
 
 class AudioEngine:
     def __init__(self, voice="en-US-AvaNeural", job_id=None):
@@ -13,53 +15,107 @@ class AudioEngine:
         self.output_dir = os.path.join(os.getcwd(), "assets", "work", "jobs", self.job_id, "audio")
         os.makedirs(self.output_dir, exist_ok=True)
 
+    @staticmethod
+    def _language_code(voice):
+        if voice.startswith("ar-"):
+            return "ar"
+        if voice.startswith("pt-"):
+            return "pt"
+        return "en"
+
+    @staticmethod
+    def _voice_language_matches(voice_info, language):
+        values = getattr(voice_info, "languages", []) or []
+        decoded = []
+        for value in values:
+            if isinstance(value, bytes):
+                value = value.decode("utf-8", errors="ignore")
+            decoded.append(re.sub(r"^[^a-z]+", "", str(value).lower().replace("_", "-")) )
+        return any(
+            value == language or value.startswith(language + "-") or
+            value.endswith("-" + language) or (" " + language) in value
+            for value in decoded
+        )
+
+    def _generate_local_audio(self, text, output_path):
+        """Use a local voice only when it actually supports the requested language."""
+        language = self._language_code(self.voice)
+        wav_path = os.path.splitext(output_path)[0] + ".wav"
+
+        espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+        if espeak:
+            try:
+                # Probe the requested voice first. Some runners ship espeak-ng
+                # without Arabic voice data; do not silently read Arabic in English.
+                probe = subprocess.run(
+                    [espeak, "--voices=" + language],
+                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, timeout=15,
+                )
+                voice_lines = [
+                    line for line in probe.stdout.splitlines()
+                    if line.strip() and not line.lower().startswith("pty")
+                ]
+                if voice_lines:
+                    subprocess.run(
+                        [espeak, "-v", language, "-s", "155", "-w", wav_path, text],
+                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                        timeout=90,
+                    )
+                    if os.path.isfile(wav_path) and os.path.getsize(wav_path) > 1000:
+                        print(f"      🛟 Local {language} speech generated: {wav_path}")
+                        return wav_path
+            except Exception as error:
+                print(f"      ⚠️ espeak {language} voice unavailable: {error}")
+
+        try:
+            import pyttsx3
+            engine = pyttsx3.init()
+            voices = engine.getProperty("voices") or []
+            matching = [voice for voice in voices if self._voice_language_matches(voice, language)]
+            if matching:
+                engine.setProperty("voice", matching[0].id)
+                engine.save_to_file(text, wav_path)
+                engine.runAndWait()
+                if os.path.isfile(wav_path) and os.path.getsize(wav_path) > 1000:
+                    print(f"      🛟 Local system {language} voice generated: {wav_path}")
+                    return wav_path
+            else:
+                print(f"      ⚠️ No installed offline voice supports '{language}'.")
+        except Exception as error:
+            print(f"      ⚠️ System offline speech unavailable: {error}")
+        return None
+
     async def generate_audio(self, text, output_filename, retries=3):
-        """
-        Generates MP3 with retry logic to handle connection drops.
-        """
+        """Generate speech online, then use a verified same-language offline voice."""
         output_path = os.path.join(self.output_dir, output_filename)
-        
+        last_error = None
+
         for attempt in range(retries):
             try:
-                # Rate +10% for engagement
                 communicate = edge_tts.Communicate(text, self.voice, rate="+10%")
                 await communicate.save(output_path)
-                return output_path
-            
-            except Exception as e:
-                print(f"      ⚠️ Audio Error (Attempt {attempt+1}/{retries}): {e}")
-                if attempt < retries - 1:
-                    await asyncio.sleep(2) # Wait 2 seconds before retrying
-                else:
-                    print("      ⚠️ Edge TTS unavailable; checking local speech fallback.")
-                    espeak = shutil.which("espeak-ng")
-                    if espeak:
-                        fallback_path = os.path.splitext(output_path)[0] + ".wav"
-                        language = "ar" if self.voice.startswith("ar-") else ("pt" if self.voice.startswith("pt-") else "en")
-                        try:
-                            subprocess.run(
-                                [espeak, "-v", language, "-s", "155", "-w", fallback_path, text],
-                                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                timeout=90,
-                            )
-                            if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 1000:
-                                print(f"      🛟 Local espeak-ng voice generated: {fallback_path}")
-                                return fallback_path
-                        except Exception as fallback_error:
-                            print(f"      ❌ Local speech fallback failed: {fallback_error}")
-                    # Windows can still speak offline through its installed SAPI voices.
+                if os.path.isfile(output_path) and os.path.getsize(output_path) > 1000:
+                    return output_path
+                raise RuntimeError("Edge TTS returned an empty or incomplete audio file")
+            except Exception as error:
+                last_error = error
+                print(f"      ⚠️ Audio Error (Attempt {attempt + 1}/{retries}): {error}")
+                if os.path.exists(output_path):
                     try:
-                        import pyttsx3
-                        fallback_path = os.path.splitext(output_path)[0] + ".wav"
-                        engine = pyttsx3.init()
-                        engine.save_to_file(text, fallback_path)
-                        engine.runAndWait()
-                        if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 1000:
-                            print(f"      🛟 System offline voice generated: {fallback_path}")
-                            return fallback_path
-                    except Exception as system_voice_error:
-                        print(f"      ❌ System speech fallback failed: {system_voice_error}")
-                    raise e # Re-raise only when all speech fallbacks fail
+                        os.remove(output_path)
+                    except OSError:
+                        pass
+                if attempt < retries - 1:
+                    await asyncio.sleep(2)
+
+        print("      ⚠️ Edge TTS unavailable; checking same-language local voices.")
+        fallback_path = self._generate_local_audio(text, output_path)
+        if fallback_path:
+            return fallback_path
+        raise RuntimeError(
+            f"No working online or offline '{self._language_code(self.voice)}' voice is available"
+        ) from last_error
 
     def get_audio_duration(self, file_path):
         try:
@@ -69,49 +125,32 @@ class AudioEngine:
             try:
                 with wave.open(file_path, "rb") as audio:
                     return audio.getnframes() / float(audio.getframerate())
-            except Exception as e:
-                print(f"❌ Error reading audio length: {e}")
+            except Exception as error:
+                print(f"❌ Error reading audio length: {error}")
                 return 0.0
 
     async def process_script(self, script_data):
         print(f"🎙️ Starting Audio Generation for {len(script_data)} scenes...")
-
-        # Only scenes that actually got audio are kept: the composer reads
-        # 'audio_path'/'duration' unconditionally and would crash on a scene
-        # that was skipped here.
         narrated = []
 
         for scene in script_data:
-            scene_id = scene['id']
-            text = scene['text']
+            scene_id = scene["id"]
+            text = scene["text"]
             filename = f"voice_{scene_id}.mp3"
-            
             try:
-                # Generate Audio
                 file_path = await self.generate_audio(text, filename)
-                
-                # Get Duration
                 duration = self.get_audio_duration(file_path)
                 if duration <= 0:
-                    print(f"   ❌ Skipping Scene {scene_id}: unreadable audio duration.")
-                    continue
-
-                # Update Scene Data
-                scene['audio_path'] = file_path
-                scene['duration'] = duration
+                    raise RuntimeError("Generated audio has an unreadable duration")
+                scene["audio_path"] = file_path
+                scene["duration"] = duration
                 narrated.append(scene)
-
                 print(f"   ✅ Scene {scene_id}: {duration:.2f}s generated.")
-
-                # CRITICAL: Sleep for 1 second to be polite to the API
-                # This prevents the "Connection Timeout" error
-                await asyncio.sleep(1) 
-                
-            except Exception as e:
-                print(f"   ❌ Skipping Scene {scene_id} due to audio error.")
+                await asyncio.sleep(1)
+            except Exception as error:
+                print(f"   ❌ Scene {scene_id} skipped: {error}")
                 continue
 
         if len(narrated) < len(script_data):
-            print(f"   ⚠️ {len(script_data) - len(narrated)} scene(s) dropped without audio.")
-
+            print(f"   ⚠️ {len(script_data) - len(narrated)} scene(s) dropped without usable audio.")
         return narrated
