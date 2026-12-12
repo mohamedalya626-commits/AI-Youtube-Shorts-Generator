@@ -220,8 +220,12 @@ class ContentBrain:
             if cache_file.is_file():
                 cached = self._sanitize(json.loads(cache_file.read_text(encoding="utf-8")))
                 if cached:
-                    print(f"   ♻️ Reusing cached script for: {topic}")
-                    return cached
+                    is_offline = any(scene.get("offline_fallback") for scene in cached)
+                    cache_fresh = cache_file.stat().st_mtime > time.time() - 86400
+                    if not is_offline or not os.getenv("GEMINI_API_KEY") or cache_fresh:
+                        print(f"   ♻️ Reusing cached script for: {topic}")
+                        return cached
+                    print("   🔄 Offline script cache expired; retrying the remote models.")
         except (OSError, json.JSONDecodeError):
             print("   ⚠️ Script cache unreadable; generating a fresh script.")
 
