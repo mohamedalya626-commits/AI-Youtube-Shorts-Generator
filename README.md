@@ -109,10 +109,14 @@ Copy `.env.example` to `.env` and fill in your key:
 cp .env.example .env
 ```
 
-Required:
+Optional enhancement:
 
-- `GEMINI_API_KEY` for script generation
-- Wikimedia Commons media search (no API key required)
+- `GEMINI_API_KEY` enables richer AI-written scripts. If unavailable or quota-limited, the pipeline uses cached offline script templates instead.
+
+No-key services:
+
+- Wikimedia Commons media search (no API key required); if suitable licensed images cannot be found, the renderer uses a clearly illustrative motion-graphic fallback rather than unrelated photos.
+- `edge-tts` provides neural voices when online. If it is unavailable, `espeak-ng` on Linux or the installed system voice via `pyttsx3` on Windows can provide a basic offline narration fallback.
 
 Optional:
 
@@ -354,4 +358,4 @@ The visual pipeline uses the public Wikimedia Commons API and does not require a
 
 For every run, the generator writes a media-credit sidecar file under `assets/final/attributions/`. Review and preserve those credits when publishing. Check the individual file's source page and license terms before reuse; attribution requirements vary by file. Wikimedia Commons availability and API limits are outside this project's control.
 
-Only `GEMINI_API_KEY` is required for AI script generation. Voice generation continues to use `edge-tts`.
+`GEMINI_API_KEY` is optional: remote Gemini improves script quality, while cached offline templates keep the pipeline usable when quotas are exhausted. Neural narration uses `edge-tts` when available, with local speech fallbacks when the network service is unavailable.
