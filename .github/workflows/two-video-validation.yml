@@ -1,0 +1,68 @@
+name: Validate Two Arabic Shorts
+
+on:
+  push:
+    branches:
+      - "test/two-video-validation"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core espeak-ng
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Render two Arabic Shorts
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p assets/final
+          failures=0
+          topics=(
+            "لغز اختفاء سفينة ماري سيليست"
+            "مدينة بومبي: اليوم الذي توقف فيه الزمن"
+          )
+          names=("test-01-mary-celeste.mp4" "test-02-pompeii.mp4")
+          for i in "${!topics[@]}"; do
+            echo "::group::Video $((i+1))/2: ${topics[$i]}"
+            python main.py --lang ar-TN --topic "${topics[$i]}" --runs 1 --output "${names[$i]}"
+            status=$?
+            if [ $status -ne 0 ] || [ ! -s "assets/final/${names[$i]}" ]; then
+              echo "::error::Video ${names[$i]} failed."
+              failures=$((failures+1))
+            else
+              ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json "assets/final/${names[$i]}"
+            fi
+            echo "::endgroup::"
+          done
+          echo "Two-video test failures: $failures"
+          if [ "$failures" -ne 0 ]; then exit 1; fi
+      - name: Upload test videos and credits
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-arabic-shorts-test
+          path: |
+            assets/final/test-*.mp4
+            assets/final/attributions/*.txt
+          if-no-files-found: warn
+          retention-days: 7
