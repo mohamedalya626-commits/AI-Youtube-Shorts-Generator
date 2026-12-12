@@ -4,6 +4,7 @@ import edge_tts
 import shutil
 import subprocess
 import wave
+import re
 from mutagen.mp3 import MP3
 
 
@@ -29,7 +30,7 @@ class AudioEngine:
         for value in values:
             if isinstance(value, bytes):
                 value = value.decode("utf-8", errors="ignore")
-            decoded.append(str(value).lower().replace("_", "-"))
+            decoded.append(re.sub(r"^[^a-z]+", "", str(value).lower().replace("_", "-")) )
         return any(
             value == language or value.startswith(language + "-") or
             value.endswith("-" + language) or (" " + language) in value
