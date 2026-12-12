@@ -47,7 +47,19 @@ class AudioEngine:
                                 return fallback_path
                         except Exception as fallback_error:
                             print(f"      ❌ Local speech fallback failed: {fallback_error}")
-                    raise e # Re-raise only when both online and local speech fail
+                    # Windows can still speak offline through its installed SAPI voices.
+                    try:
+                        import pyttsx3
+                        fallback_path = os.path.splitext(output_path)[0] + ".wav"
+                        engine = pyttsx3.init()
+                        engine.save_to_file(text, fallback_path)
+                        engine.runAndWait()
+                        if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 1000:
+                            print(f"      🛟 System offline voice generated: {fallback_path}")
+                            return fallback_path
+                    except Exception as system_voice_error:
+                        print(f"      ❌ System speech fallback failed: {system_voice_error}")
+                    raise e # Re-raise only when all speech fallbacks fail
 
     def get_audio_duration(self, file_path):
         try:
