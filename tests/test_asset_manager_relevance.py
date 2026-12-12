@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from modules.asset_manager import AssetManager
 
@@ -53,6 +54,30 @@ class WikimediaRelevanceTests(unittest.TestCase):
         metadata = {"ImageDescription": {"value": "Portrait of a man"}}
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
+
+
+    def test_missing_commons_images_use_text_motion_fallback(self):
+        manager = AssetManager(job_id="fallback-test")
+        scene = {"id": 1, "text": "A documented mystery with an unexpected answer."}
+        with patch.object(manager, "search_image", return_value=None), \
+             patch.object(manager, "render_text_fallback_clip", side_effect=["fallback-a.mp4", "fallback-b.mp4"]) as fallback, \
+             patch.object(manager, "_save_attributions"):
+            result = manager.get_videos([scene])
+        self.assertEqual(result, [("fallback-a.mp4", "fallback-b.mp4")])
+        self.assertEqual(fallback.call_count, 2)
+
+    def test_single_relevant_image_gets_alternate_camera_move(self):
+        manager = AssetManager(job_id="single-image-test")
+        record = {"title": "File:Mary Celeste ship.jpg", "mime": "image/jpeg",
+                  "metadata": {}, "url": "https://example.invalid/image.jpg"}
+        with patch.object(manager, "search_image", side_effect=[record, None]), \
+             patch.object(manager, "download_image", return_value="ship.jpg"), \
+             patch.object(manager, "render_image_clip", side_effect=["primary.mp4", "alternate.mp4"]) as render, \
+             patch.object(manager, "_record_attribution"), \
+             patch.object(manager, "_save_attributions"):
+            result = manager.get_videos([{"id": 1, "text": "A ship vanished."}])
+        self.assertEqual(result, [("primary.mp4", "alternate.mp4")])
+        self.assertEqual(render.call_args.kwargs.get("variant"), 1)
 
 if __name__ == "__main__":
     unittest.main()

@@ -50,7 +50,7 @@ def preflight(args=None):
         problems.append("ffprobe not found on PATH — it ships with ffmpeg.")
 
     if not os.getenv("GEMINI_API_KEY"):
-        problems.append("GEMINI_API_KEY is not set — add it to your .env file.")
+        print("⚠️ GEMINI_API_KEY is not set — offline script templates will be used when needed.")
 
     avatar = os.path.join(os.getcwd(), "assets", "avatar", "avatars.mp4")
     if not os.path.exists(avatar):

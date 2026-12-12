@@ -73,5 +73,18 @@ class SanitizeScriptTests(unittest.TestCase):
         self.assertEqual(generate.call_count, 1)
 
 
+
+    def test_offline_script_is_used_and_cached_when_all_models_fail(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with patch.dict(os.environ, {"SCRIPT_CACHE_DIR": cache_dir}, clear=False):
+                with patch("modules.brain._generate", side_effect=RuntimeError("daily quota exhausted")) as generate:
+                    brain = ContentBrain()
+                    first = brain.generate_script("A test mystery", lang="ar-TN")
+                    second = brain.generate_script("A test mystery", lang="ar-TN")
+        self.assertEqual(len(first), 8)
+        self.assertTrue(all(scene.get("offline_fallback") for scene in first))
+        self.assertEqual(first, second)
+        self.assertEqual(generate.call_count, 1)
+
 if __name__ == "__main__":
     unittest.main()

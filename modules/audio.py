@@ -1,6 +1,9 @@
 import os
 import asyncio
 import edge_tts
+import shutil
+import subprocess
+import wave
 from mutagen.mp3 import MP3
 
 class AudioEngine:
@@ -28,16 +31,47 @@ class AudioEngine:
                 if attempt < retries - 1:
                     await asyncio.sleep(2) # Wait 2 seconds before retrying
                 else:
-                    print("      ❌ Failed to generate audio after max retries.")
-                    raise e # Re-raise error if all retries fail
+                    print("      ⚠️ Edge TTS unavailable; checking local speech fallback.")
+                    espeak = shutil.which("espeak-ng")
+                    if espeak:
+                        fallback_path = os.path.splitext(output_path)[0] + ".wav"
+                        language = "ar" if self.voice.startswith("ar-") else ("pt" if self.voice.startswith("pt-") else "en")
+                        try:
+                            subprocess.run(
+                                [espeak, "-v", language, "-s", "155", "-w", fallback_path, text],
+                                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                timeout=90,
+                            )
+                            if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 1000:
+                                print(f"      🛟 Local espeak-ng voice generated: {fallback_path}")
+                                return fallback_path
+                        except Exception as fallback_error:
+                            print(f"      ❌ Local speech fallback failed: {fallback_error}")
+                    # Windows can still speak offline through its installed SAPI voices.
+                    try:
+                        import pyttsx3
+                        fallback_path = os.path.splitext(output_path)[0] + ".wav"
+                        engine = pyttsx3.init()
+                        engine.save_to_file(text, fallback_path)
+                        engine.runAndWait()
+                        if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 1000:
+                            print(f"      🛟 System offline voice generated: {fallback_path}")
+                            return fallback_path
+                    except Exception as system_voice_error:
+                        print(f"      ❌ System speech fallback failed: {system_voice_error}")
+                    raise e # Re-raise only when all speech fallbacks fail
 
     def get_audio_duration(self, file_path):
         try:
             audio = MP3(file_path)
             return audio.info.length
-        except Exception as e:
-            print(f"❌ Error reading audio length: {e}")
-            return 0.0
+        except Exception:
+            try:
+                with wave.open(file_path, "rb") as audio:
+                    return audio.getnframes() / float(audio.getframerate())
+            except Exception as e:
+                print(f"❌ Error reading audio length: {e}")
+                return 0.0
 
     async def process_script(self, script_data):
         print(f"🎙️ Starting Audio Generation for {len(script_data)} scenes...")
