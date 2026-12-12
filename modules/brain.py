@@ -127,10 +127,78 @@ class ContentBrain:
             "fun facts, conspiracy claims presented as facts, and topics with weak evidence. "
             "Return only the topic name."
         )
-        response = _generate(prompts)
-        topic = response.text.strip()
+        try:
+            response = _generate(prompts)
+            topic = response.text.strip()
+        except Exception as error:
+            topic = "The Mary Celeste: what the evidence really tells us"
+            print(f"⚠️ Topic AI unavailable ({error}); using a safe built-in topic.")
         print(f"🎯 Selected Topic: {topic}")
         return topic
+
+    @staticmethod
+    def _offline_script(topic, lang):
+        """Small, factuality-safe script fallback when every remote LLM quota is exhausted."""
+        topic = str(topic).strip()
+        templates = {
+            "ar-TN": [
+                f"الحكاية الكلّ تبدأ من سؤال: شنوّة نعرفوا بالضبط على {topic}؟",
+                "قبل ما نصدّقوا أي رواية، يلزمنا نفرّقوا بين المعلومة والدليل والتخمين.",
+                "أوّل خطوة هي نرجعوا للمصادر الأصلية ونشوفوا شنوّة تثبت فعلاً.",
+                "بعدها نقارنوا الروايات ونفتّشوا على التفاصيل اللي تتعاود في أكثر من مصدر.",
+                "التفصيل الصغير ساعات يبدّل فهمنا للحكاية الكلّ.",
+                "أما غياب الدليل موش دليل على أي تفسير خارق أو مؤامرة.",
+                "النتيجة الأقوى هي اللي تصمد قدّام الأسئلة والمقارنة والتحقّق.",
+                "والسؤال اللي يبقى: شنوّة الدليل الجديد اللي ينجم يبدّل الصورة؟",
+            ],
+            "ar": [
+                f"تبدأ الحكاية بسؤال واحد: ماذا نعرف فعلاً عن {topic}؟",
+                "قبل تصديق أي رواية، يجب التمييز بين المعلومة والدليل والتخمين.",
+                "الخطوة الأولى هي الرجوع إلى المصادر الأصلية وما تثبته فعلاً.",
+                "ثم نقارن الروايات ونبحث عن التفاصيل التي تتكرر في مصادر مستقلة.",
+                "أحياناً تفصيل صغير يغيّر فهم القصة بأكملها.",
+                "لكن غياب الدليل لا يثبت تفسيراً خارقاً أو مؤامرة.",
+                "التفسير الأقوى هو الذي يصمد أمام الأسئلة والتحقق.",
+                "ويبقى السؤال: ما الدليل الجديد الذي قد يغيّر الصورة؟",
+            ],
+            "en": [
+                f"It starts with one question: what do we actually know about {topic}?",
+                "The first challenge is separating documented facts from guesses.",
+                "A reliable investigation begins with original records and evidence.",
+                "Then independent accounts are compared for details they share.",
+                "One overlooked detail can change how the whole story is understood.",
+                "But missing evidence does not prove a supernatural or conspiratorial claim.",
+                "The strongest explanation is the one that survives careful checking.",
+                "So what new evidence could change the story next?",
+            ],
+            "pt-BR": [
+                f"Tudo começa com uma pergunta: o que realmente sabemos sobre {topic}?",
+                "O primeiro passo é separar fatos documentados de suposições.",
+                "Uma investigação confiável começa pelas fontes e evidências originais.",
+                "Depois, relatos independentes são comparados.",
+                "Um detalhe ignorado pode mudar a compreensão de toda a história.",
+                "Mas a falta de provas não confirma uma teoria extraordinária.",
+                "A explicação mais forte é aquela que resiste à verificação.",
+                "Que nova evidência poderia mudar essa história?",
+            ],
+        }
+        texts = templates.get(lang, templates["en"])
+        visuals = [
+            ("historical documents archive", "old handwritten letter"),
+            ("research library books", "archival newspaper"),
+            ("museum historical artifact", "old map closeup"),
+            ("historical photograph archive", "document evidence"),
+            ("timeline historical illustration", "antique object detail"),
+            ("researcher examining documents", "library archive shelves"),
+            ("museum evidence display", "historical records"),
+            ("open history book", "old map on desk"),
+        ]
+        return [
+            {"id": index + 1, "text": text, "visual_1": visuals[index][0],
+             "visual_2": visuals[index][1], "mood": "documentary",
+             "offline_fallback": True}
+            for index, text in enumerate(texts)
+        ]
 
     def generate_script(self, topic, lang="en"):
         """
@@ -255,7 +323,20 @@ class ContentBrain:
 
         # Unattended runs cannot recover from a single malformed reply, so retry.
         for attempt in range(3):
-            response = _generate(prompt, json_mode=True)
+            try:
+                response = _generate(prompt, json_mode=True)
+            except Exception as error:
+                print(f"   ⚠️ Remote script models unavailable ({error}). Using offline script fallback.")
+                script_data = self._offline_script(topic, lang)
+                try:
+                    cache_root.mkdir(parents=True, exist_ok=True)
+                    temporary = cache_file.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    temporary.replace(cache_file)
+                    print(f"   💾 Cached offline fallback: {cache_file}")
+                except OSError as cache_error:
+                    print(f"   ⚠️ Could not cache offline fallback: {cache_error}")
+                return script_data
 
             # Clean the response to ensure it's valid JSON (sometimes AI adds markdown)
             clean_text = response.text.replace('```json', '').replace('```', '').strip()
