@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - "test/two-video-validation"
+  pull_request:
+    branches:
+      - "Main"
   workflow_dispatch:
 
 permissions:
