@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - "test/two-video-validation"
+      - "Main"
+      - "main"
   pull_request:
     branches:
       - "Main"
