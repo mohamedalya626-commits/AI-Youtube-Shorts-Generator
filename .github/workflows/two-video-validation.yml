@@ -3,9 +3,6 @@ run-name: Two-video Arabic validation • ${{ github.event_name }} • ${{ githu
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - fix/platform-raqm-caption-qa
 
 permissions:
   contents: read

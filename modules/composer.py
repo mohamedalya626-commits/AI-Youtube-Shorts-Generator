@@ -22,7 +22,6 @@ class Composer:
             return 0.0
 
     @staticmethod
-    @staticmethod
     def _normalize_final_audio(audio_stream):
         """Apply loudness normalization and a true-peak safety limiter before AAC."""
         target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
@@ -38,6 +37,7 @@ class Composer:
             attack=5, release=50, level=0
         )
 
+    @staticmethod
     def _resolve_subtitle_font():
         """Choose an Arabic-capable font; Pillow RAQM handles shaping and bidi."""
         configured = os.getenv("SUBTITLE_FONT")
