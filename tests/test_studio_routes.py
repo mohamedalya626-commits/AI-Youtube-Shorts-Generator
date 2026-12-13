@@ -2,7 +2,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import webapp
 from modules.studio_service import StudioService
@@ -88,6 +88,16 @@ class StudioRoutesTests(unittest.TestCase):
         started = self.client.post("/api/studio/jobs", json={"workflow_id": "test-flow"})
         self.assertEqual(started.status_code, 202)
         self.assertEqual(started.get_json()["job"]["prompt_id"], "test-prompt")
+
+    def test_local_llm_health_endpoint(self):
+        with patch("webapp.OllamaClient") as client_class:
+            client_class.return_value.health.return_value = {
+                "ok": True, "provider": "ollama", "model": "qwen2.5:3b",
+                "model_available": True, "installed_models": ["qwen2.5:3b"]
+            }
+            response = self.client.get("/api/studio/llm/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["model_available"])
 
     def test_scene_generation_settings_api(self):
         workflow = {
