@@ -325,6 +325,14 @@ class Composer:
             
             current_dur = (current_dur + next_dur) - trans_dur
 
+        # Normalize final narration to a consistent Shorts loudness target.
+        # Single-pass loudnorm is deterministic and prevents quiet speech or clipping.
+        target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
+        true_peak = float(os.getenv("AUDIO_TRUE_PEAK", "-1.5"))
+        a_stream = ffmpeg.filter(
+            a_stream, "loudnorm", I=target_lufs, TP=true_peak, LRA=11
+        )
+
         try:
             runner = ffmpeg.output(
                 v_stream, 
