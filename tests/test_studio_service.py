@@ -51,8 +51,9 @@ class StudioServiceTests(unittest.TestCase):
         self.service.save_workflow("wan", {
             "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive"}}
         })
-        settings = self.service.set_scene_generation("wan", "6", "text")
+        settings = self.service.set_scene_generation("wan", "6", "text", True)
         self.assertEqual(settings["workflow_id"], "wan")
+        self.assertTrue(settings["prefer_ai"])
         self.assertEqual(self.service.scene_generation_settings(), settings)
 
     def test_scene_generation_rejects_invalid_prompt_node(self):
