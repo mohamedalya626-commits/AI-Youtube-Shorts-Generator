@@ -24,7 +24,7 @@ MAKEMYCLIP_WORKSPACE=data/studio/editor-workspace
 MAKEMYCLIP_EDITOR_URL=http://127.0.0.1:5573
 ```
 
-The Studio page can check whether `clip` is installed, run its `doctor --json` setup check, and start `clip ui`. If the main app runs on a remote GPU machine, expose the editor only through an authenticated private tunnel/reverse proxy and set `MAKEMYCLIP_EDITOR_URL` to that reachable URL. Do not expose the editor port publicly without authentication.
+The Studio page can check whether `clip` is installed, run its `doctor --json` setup check, import the latest rendered MP4 into a new timeline project, and start `clip ui`. If the main app runs on a remote GPU machine, expose the editor only through an authenticated private tunnel/reverse proxy and set `MAKEMYCLIP_EDITOR_URL` to that reachable URL. Do not expose the editor port publicly without authentication.
 
 The adapter uses argument arrays with `shell=False`; it does not accept arbitrary shell commands. Media and timeline operations stay in the configured workspace.
 
