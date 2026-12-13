@@ -525,6 +525,7 @@ class AssetManager:
 
             # Fill only missing visual slots with user-controlled AI video generation.
             # Existing licensed Commons images remain credited and are never replaced.
+            stock_count = sum(1 for path in paths if path)
             for index, query in enumerate(queries):
                 if not paths[index]:
                     generated = self.render_comfy_scene_clip(
@@ -539,9 +540,9 @@ class AssetManager:
             path_a, path_b = paths
             if path_a and path_b:
                 video_pairs.append((path_a, path_b))
-                if all(records):
+                if stock_count == 2:
                     print(f"   ✅ Scene {scene_id}: two licensed, relevant visuals ready.")
-                elif any(records):
+                elif stock_count == 1:
                     print(f"   ✅ Scene {scene_id}: licensed stock plus self-hosted AI video ready.")
                 else:
                     print(f"   🎥 Scene {scene_id}: two self-hosted AI video shots ready.")
