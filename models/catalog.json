@@ -6,7 +6,10 @@
       "id": "wan2.2-ti2v-5b",
       "name": "Wan 2.2 TI2V 5B",
       "provider": "ComfyUI",
-      "capabilities": ["text-to-video", "image-to-video"],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video"
+      ],
       "family": "video-diffusion",
       "resolution_profile": "1280x704 workflow default (approximately 720p)",
       "workflow_frames_default": 121,
@@ -43,11 +46,49 @@
       "id": "ltx-2x",
       "name": "LTX-2.x",
       "provider": "ComfyUI",
-      "capabilities": ["text-to-video", "image-to-video", "audio-video"],
+      "capabilities": [
+        "text-to-video",
+        "image-to-video",
+        "audio-video"
+      ],
       "license": "LTX-2.x Community License for model weights; inference code is separately Apache-2.0",
       "commercial_use": "Not approved as the default commercial backend. Review the current model-weight license and entity revenue threshold before enabling.",
       "status": "experimental-license-review-required",
       "source_url": "https://github.com/Lightricks/LTX-2"
+    },
+    {
+      "id": "qwen2.5-3b",
+      "name": "Qwen 2.5 3B",
+      "provider": "Ollama",
+      "capabilities": [
+        "script-generation",
+        "metadata-generation",
+        "structured-json"
+      ],
+      "family": "text-generation",
+      "default_tag": "qwen2.5:3b",
+      "local_execution": true,
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct",
+      "source_url": "https://ollama.com/library/qwen2.5",
+      "commercial_use": "Apache-2.0 model; verify the exact tag/quantization and all dependencies before distribution.",
+      "status": "recommended-small-local-llm"
+    },
+    {
+      "id": "piper-ar-jo-kareem-medium",
+      "name": "Piper Kareem Medium (Arabic Jordanian)",
+      "provider": "Piper",
+      "capabilities": [
+        "offline-text-to-speech"
+      ],
+      "family": "speech-synthesis",
+      "language": "ar-JO",
+      "approximate_model_size_mb": 63,
+      "license": "MIT",
+      "license_url": "https://huggingface.co/rhasspy/piper-voices",
+      "source_url": "https://huggingface.co/rhasspy/piper-voices/tree/main/ar/ar_JO/kareem/medium",
+      "commercial_use": "The voice repository lists MIT. This is Jordanian Arabic, not Tunisian dialect; verify the current model card and voice data rights before commercial use.",
+      "status": "optional-offline-arabic-voice"
     }
   ]
 }
