@@ -75,6 +75,15 @@ class WikimediaRelevanceTests(unittest.TestCase):
         metadata = {"ImageDescription": {"value": "Mount Etna volcanic crater in Sicily"}}
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
+    def test_modern_hms_warship_is_rejected_for_19th_century_scene(self):
+        query = "Atlantic 1872 19th century sailing vessel"
+        page = {"title": "File:HMS Edinburgh in Rough Weather MOD 45155256.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Royal Navy modern warship in rough weather"},
+            "Categories": {"value": "Royal Navy destroyers modern naval ships"},
+        }
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
     def test_generic_mood_terms_do_not_validate_a_portrait(self):
         query = "mysterious dramatic cinematic scene"
         page = {"title": "File:Portrait of a man.jpg"}
