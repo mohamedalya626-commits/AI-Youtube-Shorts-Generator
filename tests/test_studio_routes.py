@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 import webapp
@@ -19,10 +20,16 @@ class StudioRoutesTests(unittest.TestCase):
         self.fake_client.upload_image.return_value = {"name": "reference.png", "subfolder": "", "type": "input"}
         self.old_studio = webapp.studio
         self.old_editor = webapp.editor
+        self.old_project_root = webapp.PROJECT_ROOT
+        webapp.PROJECT_ROOT = self.tmp.name
+        final_dir = Path(self.tmp.name) / "assets" / "final"
+        final_dir.mkdir(parents=True)
+        (final_dir / "latest.mp4").write_bytes(b"video")
         self.fake_editor = Mock()
         self.fake_editor.health.return_value = {"ok": True, "installed": True}
         self.fake_editor.doctor.return_value = {"ok": True, "report": {"ffmpeg": True}}
         self.fake_editor.start_ui.return_value = {"ok": True, "url": "http://127.0.0.1:5573"}
+        self.fake_editor.import_media.return_value = {"ok": True, "count": 1, "workspace": "project"}
         webapp.editor = self.fake_editor
         webapp.studio = StudioService(self.tmp.name, client=self.fake_client)
         webapp.app.config.update(TESTING=True)
@@ -31,6 +38,7 @@ class StudioRoutesTests(unittest.TestCase):
     def tearDown(self):
         webapp.studio = self.old_studio
         webapp.editor = self.old_editor
+        webapp.PROJECT_ROOT = self.old_project_root
         self.tmp.cleanup()
 
     def test_studio_page_loads(self):
@@ -45,6 +53,12 @@ class StudioRoutesTests(unittest.TestCase):
         self.assertTrue(doctor.get_json()["ok"])
         started = self.client.post("/api/studio/editor/start")
         self.assertEqual(started.get_json()["url"], "http://127.0.0.1:5573")
+
+    def test_import_latest_render_to_timeline(self):
+        response = self.client.post("/api/studio/editor/import-latest")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["count"], 1)
+        self.fake_editor.import_media.assert_called_once()
 
     def test_health_endpoint(self):
         response = self.client.get("/api/studio/health")
