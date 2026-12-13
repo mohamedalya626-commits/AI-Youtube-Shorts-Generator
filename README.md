@@ -311,7 +311,7 @@ The repository now includes an optional ComfyUI provider and a browser-based Stu
 5. Load ComfyUI's official **Wan2.2 5B video generation** template, run it once inside ComfyUI to verify the model installation, then use **Save (API Format)**.
 6. Paste that API-format JSON into the Studio, save it, and submit a job. For image-to-video, upload a PNG/JPEG/WebP reference image in the Studio and use the returned filename in the workflow's `LoadImage` node.
 
-See [ComfyUI setup](docs/COMFYUI_PROVIDER.md), [model catalogue and licensing](docs/MODEL_CATALOGUE.md), and [Studio architecture](docs/SELF_HOSTED_PLATFORM_BLUEPRINT.md).
+See [ComfyUI setup](docs/COMFYUI_PROVIDER.md), [model catalogue and licensing](docs/MODEL_CATALOGUE.md), [commercial license audit](docs/COMMERCIAL_LICENSE_AUDIT.md), and [Studio architecture](docs/SELF_HOSTED_PLATFORM_BLUEPRINT.md).
 
 ### Optional local timeline editor
 
