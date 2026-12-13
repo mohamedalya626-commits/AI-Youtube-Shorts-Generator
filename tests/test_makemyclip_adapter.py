@@ -1,5 +1,7 @@
 import json
 import tempfile
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -44,6 +46,29 @@ class MakeMyClipEditorTests(unittest.TestCase):
         result = self.editor.start_ui()
         self.assertFalse(result["ok"])
         self.assertFalse(result["installed"])
+
+    @patch("modules.editors.makemyclip.shutil.which", return_value="/usr/bin/clip")
+    @patch("modules.editors.makemyclip.subprocess.run")
+    def test_import_media_creates_timeline_project(self, run, which):
+        final_dir = Path(self.tmp.name) / "final"
+        final_dir.mkdir()
+        video = final_dir / "short.mp4"
+        video.write_bytes(b"mp4-content")
+        self.editor.import_root = final_dir
+        run.return_value = Mock(returncode=0, stdout="ok", stderr="")
+        result = self.editor.import_media([video])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["imported"], ["short.mp4"])
+        self.assertEqual(run.call_count, 2)
+        self.assertTrue((Path(result["workspace"]) / "media" / "short.mp4").is_file())
+
+    @patch("modules.editors.makemyclip.shutil.which", return_value="/usr/bin/clip")
+    def test_import_media_rejects_files_outside_final_output_folder(self, which):
+        outside = Path(self.tmp.name) / "outside.mp4"
+        outside.write_bytes(b"video")
+        result = self.editor.import_media([outside])
+        self.assertFalse(result["ok"])
+        self.assertIn("Only files inside", result["error"])
 
     def test_capabilities_do_not_claim_generation(self):
         caps = self.editor.capabilities()
