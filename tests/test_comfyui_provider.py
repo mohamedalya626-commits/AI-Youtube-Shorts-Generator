@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 import requests
@@ -77,6 +79,42 @@ class ComfyUIClientTests(unittest.TestCase):
     def test_upload_image_rejects_unsupported_extension(self):
         with self.assertRaises(ValueError):
             self.client.upload_image("payload.exe", b"content")
+
+    def test_wait_for_completion_polls_until_success(self):
+        self.client.status = Mock(side_effect=[
+            {"state": "queued"},
+            {"state": "completed", "completed": True},
+        ])
+        with __import__("unittest").mock.patch("modules.providers.comfyui.time.sleep"):
+            result = self.client.wait_for_completion("abc", timeout=2, poll_interval=0.2)
+        self.assertEqual(result["state"], "completed")
+
+    def test_wait_for_completion_raises_on_failed_job(self):
+        self.client.status = Mock(return_value={"state": "failed", "status": {"status_str": "error"}})
+        with self.assertRaises(ComfyUIError):
+            self.client.wait_for_completion("abc", timeout=2)
+
+    def test_download_output_writes_file_safely(self):
+        response = Mock()
+        response.headers = {"Content-Length": "4"}
+        response.iter_content.return_value = [b"data"]
+        response.raise_for_status.return_value = None
+        self.session.get.return_value = response
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.client.download_output(
+                {"filename": "clip.mp4", "subfolder": "video", "type": "output"},
+                str(Path(tmp) / "clip.mp4"),
+            )
+            self.assertEqual(Path(path).read_bytes(), b"data")
+        response.close.assert_called_once()
+
+    def test_download_output_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                self.client.download_output(
+                    {"filename": "clip.mp4", "subfolder": "../secret", "type": "output"},
+                    str(Path(tmp) / "clip.mp4"),
+                )
 
     def test_cancel_deletes_only_requested_queued_job(self):
         self.response({"deleted": ["abc"]})
