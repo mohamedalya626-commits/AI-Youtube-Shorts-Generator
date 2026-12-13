@@ -4,13 +4,16 @@ Each still is rendered into a short vertical MP4 with a subtle Ken Burns move,
 so the existing A/B scene composer can keep working without Pexels credentials.
 """
 import html
+import math
 import os
+import random
 import re
 import uuid
 from urllib.parse import quote
 
 import ffmpeg
 import requests
+from PIL import Image, ImageDraw
 from dotenv import load_dotenv
 
 
@@ -232,57 +235,150 @@ class AssetManager:
             print(f"      ❌ Still-image render failed: {details[-1200:]}")
             return None
 
-    def render_text_fallback_clip(self, scene, filename, variant=0, duration=6):
-        """Create an honest, branded motion-graphic fallback when no licensed photo fits."""
+    def render_fallback_image(self, scene, filename, variant=0):
+        """Create a subject-aware illustrated poster instead of a blank colour card."""
         output_path = os.path.join(self.assets_dir, filename)
         if os.path.isfile(output_path) and os.path.getsize(output_path) > 0:
             return output_path
-        words = str(scene.get("text", "")).strip().split()
-        lines, current = [], ""
-        for word in words:
-            candidate = (current + " " + word).strip()
-            if len(candidate) > 24 and current:
-                lines.append(current)
-                current = word
-            else:
-                current = candidate
-        if current:
-            lines.append(current)
-        text_path = os.path.join(self.assets_dir, f"fallback_{scene.get('id', 0)}_{variant}.txt")
-        with open(text_path, "w", encoding="utf-8") as handle:
-            handle.write("\\n".join(lines[:8]))
-        backgrounds = ("0x111827", "0x172554")
-        source = ffmpeg.input(
-            f"color=c={backgrounds[variant % len(backgrounds)]}:s=1080x1920:r=30:d={duration}",
-            f="lavfi",
-        )
-        font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
-        options = {
-            "textfile": text_path.replace("\\", "/"),
-            "fontsize": 54 if len(lines) <= 5 else 44,
-            "fontcolor": "white", "borderw": 2, "bordercolor": "black@0.8",
-            "box": 1, "boxcolor": "0x000000@0.24", "boxborderw": 34,
-            "x": "(w-text_w)/2", "y": "(h-text_h)/2",
-            "line_spacing": 18, "text_shaping": 1,
-        }
-        if os.path.isfile(font_path):
-            options["fontfile"] = font_path
+
+        query = str(
+            scene.get("visual_1" if variant == 0 else "visual_2")
+            or scene.get("keywords") or scene.get("text") or ""
+        ).lower()
+        seed = sum(ord(char) for char in query) + variant * 97
+        rng = random.Random(seed)
+        width, height = 1080, 1920
+        image = Image.new("RGB", (width, height))
+        draw = ImageDraw.Draw(image)
+
+        # Cinematic vertical gradient with restrained texture.
+        top = (12, 25, 48)
+        bottom = (37, 65, 91)
+        for y in range(height):
+            t = y / max(1, height - 1)
+            color = tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
+            draw.line((0, y, width, y), fill=color)
+        for _ in range(160):
+            x, y = rng.randrange(width), rng.randrange(height)
+            radius = rng.randrange(1, 5)
+            tone = rng.randrange(35, 75)
+            draw.ellipse((x-radius, y-radius, x+radius, y+radius),
+                         fill=(tone, tone + 8, tone + 14))
+
+        if any(word in query for word in ("ship", "vessel", "sail", "ocean", "atlantic", "mary celeste", "sea")):
+            # Moonlit ocean and a period sailing-ship silhouette.
+            draw.ellipse((770, 170, 960, 360), fill=(218, 202, 157))
+            for band in range(12):
+                y = 1110 + band * 62
+                points = []
+                for x in range(-20, width + 30, 20):
+                    wave_y = y + math.sin((x / 85) + band * .7 + variant) * (10 + band)
+                    points.append((x, int(wave_y)))
+                draw.line(points, fill=(30 + band * 2, 76 + band * 3, 105 + band * 3),
+                          width=18)
+            hull = [(260, 1040), (820, 1040), (735, 1150), (360, 1150)]
+            draw.polygon(hull, fill=(20, 25, 34))
+            draw.line((530, 460, 530, 1050), fill=(18, 22, 30), width=22)
+            draw.line((720, 560, 720, 1050), fill=(18, 22, 30), width=17)
+            draw.polygon([(540, 490), (540, 860), (300, 860)], fill=(218, 211, 188))
+            draw.polygon([(555, 520), (555, 850), (690, 850)], fill=(183, 184, 174))
+            draw.polygon([(730, 590), (730, 900), (920, 900)], fill=(214, 207, 185))
+            draw.line((180, 1155, 910, 1155), fill=(10, 18, 30), width=16)
+
+        elif any(word in query for word in ("volcano", "vesuvius", "eruption", "pompeii", "lava", "ash")):
+            # Eruption plume, volcanic cone, glowing lava and a Roman skyline.
+            for cx, cy, radius in [(540, 420, 210), (390, 500, 150), (680, 520, 190),
+                                   (500, 650, 190), (760, 690, 150)]:
+                draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius),
+                             fill=(92, 96, 105))
+            draw.polygon([(120, 1320), (330, 950), (470, 760), (570, 970),
+                          (770, 1000), (1010, 1320)], fill=(54, 57, 61))
+            draw.polygon([(455, 795), (570, 970), (680, 1000), (585, 900)],
+                         fill=(174, 72, 35))
+            draw.line([(560, 950), (520, 1120), (600, 1220), (565, 1320)],
+                     fill=(255, 115, 35), width=26)
+            for x in range(30, width, 70):
+                base_y = rng.randrange(1370, 1590)
+                draw.rectangle((x, base_y-110, x+45, 1780), fill=(25, 30, 37))
+                draw.polygon([(x-12, base_y-110), (x+22, base_y-155),
+                              (x+57, base_y-110)], fill=(25, 30, 37))
+                for wx in (x+9, x+29):
+                    draw.rectangle((wx, base_y-82, wx+8, base_y-56),
+                                   fill=(225, 161, 75))
+
+        elif any(word in query for word in ("ruin", "archaeolog", "roman", "pompeii", "temple", "column", "mosaic")):
+            # Ancient stone colonnade with a ruined arch and masonry.
+            stone = (151, 126, 91)
+            dark = (57, 55, 52)
+            draw.rectangle((0, 1420, width, 1920), fill=(81, 69, 55))
+            for x in (140, 410, 690, 940):
+                draw.rectangle((x-45, 730, x+45, 1470), fill=stone)
+                draw.rectangle((x-68, 700, x+68, 770), fill=(183, 157, 118))
+                draw.rectangle((x-62, 1440, x+62, 1510), fill=(126, 105, 79))
+                for y in range(810, 1400, 100):
+                    draw.line((x-38, y, x+38, y), fill=(115, 97, 73), width=5)
+            draw.arc((300, 470, 800, 1040), 180, 360, fill=(174, 149, 113), width=85)
+            for _ in range(70):
+                x, y = rng.randrange(width), rng.randrange(1300, 1900)
+                draw.polygon([(x, y), (x+25, y-12), (x+42, y+18)],
+                             fill=(110, 93, 72))
+
+        elif any(word in query for word in ("map", "route", "navigation", "location", "atlantic")):
+            # Antique map with a plotted route and compass rose.
+            draw.rectangle((85, 260, 995, 1580), fill=(178, 151, 108),
+                           outline=(225, 204, 159), width=12)
+            for x in range(120, 980, 90):
+                draw.line((x, 280, x, 1560), fill=(135, 118, 88), width=2)
+            for y in range(320, 1560, 90):
+                draw.line((110, y, 970, y), fill=(135, 118, 88), width=2)
+            route = [(220, 1280), (340, 1120), (460, 1040), (610, 860),
+                     (760, 760), (850, 560)]
+            draw.line(route, fill=(120, 42, 36), width=13)
+            for x, y in route:
+                draw.ellipse((x-15, y-15, x+15, y+15), fill=(84, 38, 32))
+            draw.ellipse((720, 340, 900, 520), outline=(85, 66, 45), width=8)
+            draw.line((810, 350, 810, 510), fill=(85, 66, 45), width=8)
+            draw.line((735, 430, 885, 430), fill=(85, 66, 45), width=8)
+
+        elif any(word in query for word in ("space", "planet", "star", "galaxy", "orbit", "science")):
+            # Scientific orbital illustration.
+            for cx, cy, radius, color in [(550, 940, 250, (78, 134, 164)),
+                                          (550, 940, 390, (85, 108, 142)),
+                                          (550, 940, 520, (90, 93, 130))]:
+                draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius),
+                             outline=color, width=5)
+            draw.ellipse((390, 780, 710, 1100), fill=(205, 143, 82))
+            for _ in range(120):
+                x, y = rng.randrange(width), rng.randrange(height)
+                draw.ellipse((x, y, x+3, y+3), fill=(210, 218, 225))
+
         else:
-            options["font"] = "Arial"
-        try:
-            video = ffmpeg.filter(source.video, "drawtext", **options)
-            (
-                ffmpeg.output(video, output_path, vcodec="libx264", pix_fmt="yuv420p",
-                              r=30, t=duration, movflags="+faststart")
-                .overwrite_output().run(quiet=True)
-            )
-            if not os.path.isfile(output_path) or os.path.getsize(output_path) < 1000:
-                raise RuntimeError("Fallback graphic render produced no usable video")
-            print(f"      🧩 Created text-motion fallback for scene {scene.get('id')}.")
-            return output_path
-        except Exception as error:
-            print(f"      ❌ Text fallback render failed: {error}")
+            # Editorial abstract graphic with depth, arcs and layered shapes.
+            draw.ellipse((180, 350, 900, 1070), fill=(40, 87, 119))
+            draw.ellipse((300, 470, 780, 950), fill=(23, 52, 82))
+            draw.arc((90, 280, 990, 1180), 190, 345, fill=(205, 164, 101), width=12)
+            draw.arc((170, 390, 910, 1090), 15, 165, fill=(125, 176, 187), width=8)
+            for i in range(7):
+                y = 1250 + i * 65
+                draw.line((90, y, 990, y + (i % 2) * 25),
+                          fill=(65 + i * 5, 94 + i * 4, 119 + i * 3), width=5)
+
+        # A small scene index marker makes the card feel intentional without
+        # duplicating the spoken subtitle across the entire background.
+        draw.rounded_rectangle((72, 90, 240, 150), radius=18, fill=(0, 0, 0))
+        image.save(output_path, format="PNG", optimize=True)
+        return output_path
+
+    def render_text_fallback_clip(self, scene, filename, variant=0, duration=6):
+        """Render a subject-aware motion graphic when neither stock nor AI video exists."""
+        image_path = self.render_fallback_image(
+            scene, f"fallback_scene_{scene.get('id', 0)}_{variant}.png", variant
+        )
+        if not image_path:
             return None
+        return self.render_image_clip(
+            image_path, filename, duration=duration, variant=variant
+        )
 
     def _record_attribution(self, record):
         metadata = record["metadata"]
