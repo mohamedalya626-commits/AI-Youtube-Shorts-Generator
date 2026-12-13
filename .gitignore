@@ -10,6 +10,8 @@ venv/
 Thumbs.db
 
 # Build outputs
+/data/studio/
+/assets/work/
 /dist
 /build
 /video-gen
