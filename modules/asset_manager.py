@@ -64,8 +64,8 @@ class AssetManager:
         """Score only literal subject evidence in Commons metadata."""
         stopwords = {
             "the", "and", "for", "with", "from", "into", "over", "under",
-            "photo", "image", "picture", "view", "historic", "historical",
-            "old", "new", "ancient", "modern", "aerial", "drone", "close",
+            "photo", "image", "picture", "view",
+            "old", "new", "aerial", "drone", "close",
             "wide", "shot", "at", "sea", "of", "in", "on", "by"
         }
         tokens = [
@@ -104,8 +104,28 @@ class AssetManager:
         searchable = f"{title} {description} {object_name} {categories}".lower()
         matched = tokens & set(re.findall(r"[a-z0-9]+", searchable))
         title_matched = tokens & set(re.findall(r"[a-z0-9]+", title))
+
+        query_lower = str(query or "").lower()
+        # Reject anachronistic matches for tightly dated historical scenes.
+        nineteenth_century = (
+            "19th century" in query_lower or "1800s" in query_lower
+            or "1872" in query_lower or "victorian" in query_lower
+        )
+        modern_markers = (
+            "uss ", "submarine", "aircraft carrier", "nuclear", "world war",
+            "wwii", "1940", "1950", "1960", "1970", "1980", "modern",
+            "contemporary", "21st century",
+        )
+        if nineteenth_century and any(marker in searchable for marker in modern_markers):
+            return False
+
+        # Do not substitute a different named volcano/site for the exact one.
+        if "vesuvius" in query_lower and "etna" in searchable and "vesuvius" not in searchable:
+            return False
+        if "pompeii" in query_lower and "akrotiri" in searchable and "pompeii" not in searchable:
+            return False
+
         # At least two subject terms, with one appearing in the title.
-        # A single highly specific named subject is also acceptable.
         return len(tokens) >= 2 and len(matched) >= 2 and bool(title_matched)
 
     def search_image(self, query):
