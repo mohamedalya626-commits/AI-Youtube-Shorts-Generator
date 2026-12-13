@@ -365,7 +365,7 @@ class AssetManager:
 
         # A small scene index marker makes the card feel intentional without
         # duplicating the spoken subtitle across the entire background.
-        draw.rounded_rectangle((72, 90, 240, 150), radius=18, fill=(0, 0, 0, 110))
+        draw.rounded_rectangle((72, 90, 240, 150), radius=18, fill=(0, 0, 0))
         image.save(output_path, format="PNG", optimize=True)
         return output_path
 
