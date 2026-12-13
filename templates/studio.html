@@ -50,6 +50,12 @@
 </div>
 
 <div class="card">
+  <h2 style="font-size:1rem">Model registry</h2>
+  <p class="muted">Model metadata, capabilities and license notes. Check the exact weights and dependencies before commercial use.</p>
+  <div id="modelCatalog"><p class="muted">Loading model catalogue…</p></div>
+</div>
+
+<div class="card">
   <h2 style="font-size:1rem">Local timeline editor</h2>
   <p class="muted">Optional: MakeMyClip is a separate local editing engine, not a video-generation model. It provides a browser timeline, trimming, transitions, captions, reframing and undo/redo.</p>
   <div class="health"><span class="dot" id="editorDot"></span><span id="editorText">Checking editor installation…</span></div>
@@ -106,6 +112,27 @@ const api = async (url, options={}) => {
   return data;
 };
 const escText = (el, value) => { el.textContent = value == null ? '' : String(value); };
+
+async function loadModels() {
+  const root=$('modelCatalog');
+  try {
+    const data=await api('/api/studio/models');
+    root.replaceChildren();
+    for (const model of (data.models || [])) {
+      const item=document.createElement('div'); item.className='job';
+      addText(item,'strong',model.name || model.id);
+      addText(item,'p',(model.provider || 'Provider')+' · '+(model.family || 'model')+' · '+(model.status || ''),'muted');
+      addText(item,'p','Capabilities: '+(model.capabilities || []).join(', '),'muted');
+      addText(item,'p','License: '+(model.license || 'Review required'),'muted');
+      if (model.commercial_use) addText(item,'p',model.commercial_use,'muted');
+      if (model.source_url) {
+        const link=document.createElement('a'); link.href=model.source_url; link.target='_blank'; link.rel='noopener noreferrer';
+        link.textContent='Model source'; link.style.color='var(--accent)'; item.append(link);
+      }
+      root.append(item);
+    }
+  } catch(e) { root.textContent=e.message; }
+}
 
 async function llmHealth() {
   try {
@@ -343,7 +370,7 @@ $('workflowSelect').addEventListener('change', () => workflowDetails().catch(e =
 $('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
 $('uploadImage').addEventListener('click', uploadImage);
 $('runWorkflow').addEventListener('click', runWorkflow);
-health(); llmHealth(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
+health(); llmHealth(); loadModels(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
 setInterval(() => { health(); jobs(); }, 6000);
 </script>
 {% endblock %}
