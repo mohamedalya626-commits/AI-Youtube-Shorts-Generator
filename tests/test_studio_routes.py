@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from unittest.mock import Mock
@@ -15,6 +16,7 @@ class StudioRoutesTests(unittest.TestCase):
         self.fake_client.status.return_value = {"state": "queued", "completed": False}
         self.fake_client.outputs.return_value = []
         self.fake_client.cancel.return_value = True
+        self.fake_client.upload_image.return_value = {"name": "reference.png", "subfolder": "", "type": "input"}
         self.old_studio = webapp.studio
         self.old_editor = webapp.editor
         self.fake_editor = Mock()
@@ -58,6 +60,15 @@ class StudioRoutesTests(unittest.TestCase):
         started = self.client.post("/api/studio/jobs", json={"workflow_id": "test-flow"})
         self.assertEqual(started.status_code, 202)
         self.assertEqual(started.get_json()["job"]["prompt_id"], "test-prompt")
+
+    def test_upload_reference_image(self):
+        response = self.client.post(
+            "/api/studio/upload-image",
+            data={"image": (io.BytesIO(b"image-data"), "reference.png")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["image"]["name"], "reference.png")
 
     def test_submit_requires_saved_workflow(self):
         response = self.client.post("/api/studio/jobs", json={"workflow_id": "missing"})
