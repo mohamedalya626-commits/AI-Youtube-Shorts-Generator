@@ -338,8 +338,8 @@ async function jobs() {
       addText(head, 'span', job.state || 'unknown', 'state');
       card.append(head);
       addText(card, 'p', job.prompt_id + ' · ' + new Date(job.created_at).toLocaleString(), 'muted');
-      if (['queued','running'].includes(job.state)) {
-        const cancel = document.createElement('button'); cancel.className='ghost'; cancel.textContent='Cancel queued job';
+      if (job.state === 'queued') {
+        const cancel = document.createElement('button'); cancel.className='ghost'; cancel.textContent='Remove from queue';
         cancel.addEventListener('click', () => cancelJob(job.prompt_id)); card.append(cancel);
       }
       if (job.error) addText(card, 'p', job.error, 'error');
