@@ -36,6 +36,32 @@ class StudioServiceTests(unittest.TestCase):
         saved = self.service.save_workflow("../../evil", self.valid_workflow())
         self.assertTrue((Path(self.tmp.name) / "workflows" / "evil.json").is_file())
 
+    def test_workflow_details_lists_prompt_candidates(self):
+        workflow = {
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive"}},
+            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "negative"}},
+            "8": {"class_type": "SaveVideo", "inputs": {}},
+        }
+        self.service.save_workflow("wan", workflow)
+        details = self.service.workflow_details("wan")
+        self.assertEqual(len(details["prompt_candidates"]), 2)
+        self.assertEqual(details["prompt_candidates"][0]["id"], "6")
+
+    def test_scene_generation_settings_are_persisted(self):
+        self.service.save_workflow("wan", {
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive"}}
+        })
+        settings = self.service.set_scene_generation("wan", "6", "text")
+        self.assertEqual(settings["workflow_id"], "wan")
+        self.assertEqual(self.service.scene_generation_settings(), settings)
+
+    def test_scene_generation_rejects_invalid_prompt_node(self):
+        self.service.save_workflow("wan", {
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive"}}
+        })
+        with self.assertRaises(StudioValidationError):
+            self.service.set_scene_generation("wan", "99", "text")
+
     def test_submit_persists_job(self):
         self.service.save_workflow("test", self.valid_workflow())
         self.client.submit.return_value = "prompt-123"
