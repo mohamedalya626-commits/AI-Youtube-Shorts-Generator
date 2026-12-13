@@ -325,6 +325,29 @@ class Composer:
             
             current_dur = (current_dur + next_dur) - trans_dur
 
+        # Optional locally licensed music bed. Voice stays primary and the
+        # music is ducked automatically while narration is active.
+        music_path = os.getenv("BACKGROUND_MUSIC_FILE", "").strip()
+        if music_path and os.path.isfile(music_path):
+            music_gain = float(os.getenv("BACKGROUND_MUSIC_GAIN", "0.12"))
+            music_stream = ffmpeg.input(music_path, stream_loop=-1).audio
+            music_stream = ffmpeg.filter(music_stream, "atrim", duration=current_dur)
+            music_stream = ffmpeg.filter(music_stream, "volume", music_gain)
+            music_stream = ffmpeg.filter(music_stream, "afade", t="in", st=0, d=1)
+            music_stream = ffmpeg.filter(
+                music_stream, "afade", t="out",
+                st=max(0.0, current_dur - 2.0), d=min(2.0, current_dur)
+            )
+            ducked_music = ffmpeg.filter(
+                [music_stream, a_stream], "sidechaincompress",
+                threshold=0.03, ratio=8, attack=20, release=600
+            )
+            a_stream = ffmpeg.filter(
+                [a_stream, ducked_music], "amix",
+                inputs=2, duration="first", dropout_transition=2
+            )
+            print("🎵 Added local background music with voice ducking.")
+
         # Normalize final narration to a consistent Shorts loudness target.
         # Single-pass loudnorm is deterministic and prevents quiet speech or clipping.
         target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
