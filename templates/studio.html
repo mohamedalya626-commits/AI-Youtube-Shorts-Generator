@@ -74,6 +74,7 @@
   <select id="workflowSelect"><option value="">Loading workflows…</option></select>
   <label for="promptNodeSelect">Positive prompt node for automatic scene generation</label>
   <select id="promptNodeSelect"><option value="">Choose a saved workflow first</option></select>
+  <label style="text-transform:none;letter-spacing:0"><input id="preferAiScenes" type="checkbox" style="width:auto;margin-right:8px"> Prefer AI-generated shots even when licensed stock images are available</label>
   <p class="muted" id="sceneGenerationInfo">Choose the positive CLIP text node from a text-to-video workflow. This setting lets the main Shorts pipeline generate AI shots when Commons has no suitable image.</p>
   <button class="secondary" id="enableSceneGeneration">Use this workflow for automatic scene shots</button>
   <div class="error" id="sceneGenerationError"></div>
@@ -187,6 +188,7 @@ async function loadSceneGeneration() {
   try {
     const data=await api('/api/studio/scene-generation');
     const s=data.settings || {};
+    $('preferAiScenes').checked = !!s.prefer_ai;
     if (s.workflow_id) {
       escText($('sceneGenerationInfo'),'Automatic scene generation is enabled with workflow "'+s.workflow_id+'", prompt node '+s.prompt_node_id+'. Missing stock visuals will be generated on your ComfyUI GPU.');
       if ($('workflowSelect').value===s.workflow_id) $('promptNodeSelect').value=s.prompt_node_id;
@@ -203,9 +205,9 @@ async function enableSceneGeneration() {
   try {
     const data=await api('/api/studio/scene-generation',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({workflow_id,prompt_node_id,prompt_input:'text'})
+      body:JSON.stringify({workflow_id,prompt_node_id,prompt_input:'text',prefer_ai:$('preferAiScenes').checked})
     });
-    escText($('sceneGenerationInfo'),'Automatic AI scene generation enabled: '+data.settings.workflow_id+' / node '+data.settings.prompt_node_id+'. The next Shorts run will use this workflow for missing visuals.');
+    escText($('sceneGenerationInfo'),'Automatic AI scene generation enabled: '+data.settings.workflow_id+' / node '+data.settings.prompt_node_id+'. '+(data.settings.prefer_ai ? 'AI-first mode is on.' : 'Licensed stock is preferred; AI fills missing visuals.'));
   } catch(e) { $('sceneGenerationError').textContent=e.message; }
   finally { $('enableSceneGeneration').disabled=false; }
 }
