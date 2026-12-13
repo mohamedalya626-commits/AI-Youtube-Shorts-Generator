@@ -72,6 +72,11 @@
   <h2 style="font-size:1rem">2. Generate</h2>
   <label for="workflowSelect">Saved workflow</label>
   <select id="workflowSelect"><option value="">Loading workflows…</option></select>
+  <label for="promptNodeSelect">Positive prompt node for automatic scene generation</label>
+  <select id="promptNodeSelect"><option value="">Choose a saved workflow first</option></select>
+  <p class="muted" id="sceneGenerationInfo">Choose the positive CLIP text node from a text-to-video workflow. This setting lets the main Shorts pipeline generate AI shots when Commons has no suitable image.</p>
+  <button class="secondary" id="enableSceneGeneration">Use this workflow for automatic scene shots</button>
+  <div class="error" id="sceneGenerationError"></div>
   <button id="runWorkflow">Run on my ComfyUI GPU</button>
   <div class="error" id="runError"></div>
 </div>
@@ -157,6 +162,54 @@ async function workflows() {
   }
 }
 
+async function workflowDetails() {
+  const id=$('workflowSelect').value;
+  const select=$('promptNodeSelect');
+  select.replaceChildren();
+  if (!id) { const o=document.createElement('option'); o.value=''; o.textContent='Choose a saved workflow first'; select.append(o); return; }
+  const data=await api('/api/studio/workflows/'+encodeURIComponent(id));
+  const candidates=data.prompt_candidates || [];
+  if (!candidates.length) {
+    const o=document.createElement('option'); o.value=''; o.textContent='No text prompt nodes found'; select.append(o); return;
+  }
+  for (const node of candidates) {
+    const option=document.createElement('option');
+    option.value=node.id;
+    const title=node.title ? ' — '+node.title : '';
+    option.textContent=node.id+' · '+node.class_type+title;
+    select.append(option);
+  }
+  const positive=candidates.find(n => /positive/i.test(n.title || ''));
+  if (positive) select.value=positive.id;
+}
+
+async function loadSceneGeneration() {
+  try {
+    const data=await api('/api/studio/scene-generation');
+    const s=data.settings || {};
+    if (s.workflow_id) {
+      escText($('sceneGenerationInfo'),'Automatic scene generation is enabled with workflow "'+s.workflow_id+'", prompt node '+s.prompt_node_id+'. Missing stock visuals will be generated on your ComfyUI GPU.');
+      if ($('workflowSelect').value===s.workflow_id) $('promptNodeSelect').value=s.prompt_node_id;
+    }
+  } catch(e) { escText($('sceneGenerationInfo'),e.message); }
+}
+
+async function enableSceneGeneration() {
+  $('sceneGenerationError').textContent='';
+  const workflow_id=$('workflowSelect').value;
+  const prompt_node_id=$('promptNodeSelect').value;
+  if (!workflow_id || !prompt_node_id) { $('sceneGenerationError').textContent='Choose a workflow and its positive prompt node first.'; return; }
+  $('enableSceneGeneration').disabled=true;
+  try {
+    const data=await api('/api/studio/scene-generation',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({workflow_id,prompt_node_id,prompt_input:'text'})
+    });
+    escText($('sceneGenerationInfo'),'Automatic AI scene generation enabled: '+data.settings.workflow_id+' / node '+data.settings.prompt_node_id+'. The next Shorts run will use this workflow for missing visuals.');
+  } catch(e) { $('sceneGenerationError').textContent=e.message; }
+  finally { $('enableSceneGeneration').disabled=false; }
+}
+
 async function uploadImage() {
   $('imageError').textContent='';
   const file=$('referenceImage').files[0];
@@ -184,6 +237,7 @@ async function saveWorkflow() {
     });
     $('workflowJson').value = '';
     await workflows();
+    await workflowDetails();
   } catch (e) { $('saveError').textContent = e.message; }
 }
 
@@ -254,9 +308,11 @@ $('checkHealth').addEventListener('click', health);
 $('editorDoctor').addEventListener('click', editorDoctor);
 $('editorStart').addEventListener('click', editorStart);
 $('saveWorkflow').addEventListener('click', saveWorkflow);
+$('workflowSelect').addEventListener('change', () => workflowDetails().catch(e => $('sceneGenerationError').textContent=e.message));
+$('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
 $('uploadImage').addEventListener('click', uploadImage);
 $('runWorkflow').addEventListener('click', runWorkflow);
-health(); editorHealth(); workflows().catch(e => $('saveError').textContent=e.message); jobs();
+health(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
 setInterval(() => { health(); jobs(); }, 6000);
 </script>
 {% endblock %}
