@@ -6,6 +6,7 @@ server. It never downloads models or starts a paid third-party generation.
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from typing import Any, Mapping
 from urllib.parse import urljoin
@@ -180,6 +181,75 @@ class ComfyUIClient:
             if isinstance(deleted, int):
                 return deleted > 0
         return bool(result)
+
+    def wait_for_completion(
+        self, job_id: str, timeout: float = 900.0, poll_interval: float = 2.0
+    ) -> Mapping[str, Any]:
+        """Poll one prompt until it completes or a bounded timeout is reached."""
+        deadline = time.monotonic() + max(1.0, float(timeout))
+        while time.monotonic() < deadline:
+            state = self.status(job_id)
+            if state.get("state") == "completed":
+                return state
+            if state.get("state") == "failed":
+                raise ComfyUIError(f"ComfyUI workflow {job_id} failed: {state.get('status')}")
+            time.sleep(max(0.2, float(poll_interval)))
+        raise TimeoutError(f"ComfyUI workflow {job_id} exceeded {timeout:.0f} seconds.")
+
+    def download_output(
+        self, output: Mapping[str, Any], destination: str, max_bytes: int = 1024 * 1024 * 1024
+    ) -> str:
+        """Safely copy one ComfyUI output into a caller-managed local workspace."""
+        from pathlib import Path, PurePosixPath
+
+        filename = str(output.get("filename", ""))
+        if not filename or Path(filename).name != filename or "/" in filename or "\\" in filename:
+            raise ValueError("Output filename must be a plain filename.")
+        subfolder = str(output.get("subfolder", "")).replace("\\", "/")
+        parts = PurePosixPath(subfolder).parts
+        if subfolder.startswith("/") or any(part in ("..", ".") for part in parts):
+            raise ValueError("Output subfolder is not a safe relative path.")
+        output_type = str(output.get("type", "output"))
+        if output_type not in {"output", "temp"}:
+            raise ValueError("Only ComfyUI output/temp files can be downloaded.")
+        destination_path = Path(destination)
+        destination_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination_path.with_suffix(destination_path.suffix + ".part")
+        try:
+            response = self.session.get(
+                self._url("/view"),
+                params={"filename": filename, "subfolder": subfolder, "type": output_type},
+                timeout=(10, 120),
+                stream=True,
+            )
+            response.raise_for_status()
+            declared_size = response.headers.get("Content-Length")
+            if declared_size and int(declared_size) > max_bytes:
+                raise ComfyUIError("ComfyUI output exceeds the configured download limit.")
+            total = 0
+            with open(temporary, "wb") as handle:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ComfyUIError("ComfyUI output exceeded the configured download limit.")
+                    handle.write(chunk)
+            if total == 0:
+                raise ComfyUIError("ComfyUI returned an empty output file.")
+            os.replace(temporary, destination_path)
+            return str(destination_path)
+        except (requests.RequestException, OSError, ValueError) as exc:
+            if temporary.exists():
+                temporary.unlink()
+            if isinstance(exc, ComfyUIError):
+                raise
+            raise ComfyUIError(f"Could not download ComfyUI output: {exc}") from exc
+        finally:
+            try:
+                response.close()
+            except UnboundLocalError:
+                pass
 
     def outputs(self, job_id: str) -> list[Mapping[str, Any]]:
         entry = self._history_entry(job_id)
