@@ -61,6 +61,11 @@ class ComfySceneGenerationTests(unittest.TestCase):
         self.assertEqual(submitted["55"]["inputs"]["height"], 1280)
         self.assertEqual(submitted["55"]["inputs"]["length"], 81)
         self.manager.comfyui.wait_for_completion.assert_called_once()
+        self.assertEqual(self.manager._generation_provenance[0]["workflow"], "wan-test")
+        self.assertEqual(self.manager._generation_provenance[0]["resolution"], {"width": 704, "height": 1280})
+        self.manager._save_generation_provenance()
+        provenance = json.loads(Path(self.manager.provenance_path).read_text(encoding="utf-8"))
+        self.assertEqual(provenance["generated_assets"][0]["output_file"], "scene_1_a.mp4")
 
     def test_ai_first_preference_is_read_from_environment(self):
         with patch.dict(os.environ, {"COMFYUI_PREFER_AI_SCENES": "true"}):
