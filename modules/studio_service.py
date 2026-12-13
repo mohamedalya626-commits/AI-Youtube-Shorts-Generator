@@ -140,7 +140,8 @@ class StudioService:
         return settings.get("scene_generation", {})
 
     def set_scene_generation(
-        self, workflow_id: str, prompt_node_id: str, prompt_input: str = "text"
+        self, workflow_id: str, prompt_node_id: str, prompt_input: str = "text",
+        prefer_ai: bool = False,
     ) -> dict[str, Any]:
         workflow = self.get_workflow(workflow_id)
         node_id = str(prompt_node_id)
@@ -154,6 +155,7 @@ class StudioService:
             "workflow_id": self._slug(workflow_id),
             "prompt_node_id": node_id,
             "prompt_input": prompt_input,
+            "prefer_ai": bool(prefer_ai),
         }
         temporary = self.settings_path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
