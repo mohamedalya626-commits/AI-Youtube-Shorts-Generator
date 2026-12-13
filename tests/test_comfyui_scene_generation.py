@@ -69,10 +69,10 @@ class ComfySceneGenerationTests(unittest.TestCase):
     def test_ai_first_mode_generates_before_stock_search(self):
         self.manager.render_comfy_scene_clip = Mock(side_effect=["ai-a.mp4", "ai-b.mp4"])
         self.manager.search_image = Mock()
-        with patch.dict(os.environ, {"COMFYUI_PREFER_AI_SCENES": "true"}):
-            result = self.manager.get_videos([{
-                "id": 1, "visual_1": "ship at sea", "visual_2": "ship in storm"
-            }])
+        self.manager._prefer_ai_scenes = Mock(return_value=True)
+        result = self.manager.get_videos([{
+            "id": 1, "visual_1": "ship at sea", "visual_2": "ship in storm"
+        }])
         self.assertEqual(result, [("ai-a.mp4", "ai-b.mp4")])
         self.manager.search_image.assert_not_called()
 
