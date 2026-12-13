@@ -3,6 +3,15 @@ run-name: Two-video Arabic validation • ${{ github.event_name }} • ${{ githu
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - Main
+    paths:
+      - 'main.py'
+      - 'modules/**'
+      - 'tests/**'
+      - 'requirements.txt'
+      - '.github/workflows/two-video-validation.yml'
 
 permissions:
   contents: read
