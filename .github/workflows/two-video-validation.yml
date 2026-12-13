@@ -1,4 +1,5 @@
 name: Validate Two Arabic Shorts
+run-name: Two-video Arabic validation • ${{ github.event_name }} • ${{ github.sha }}
 
 on:
   push:
