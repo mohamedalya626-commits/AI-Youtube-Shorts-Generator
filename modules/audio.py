@@ -132,6 +132,24 @@ class AudioEngine:
         """Generate speech online, then use a verified same-language offline voice."""
         output_path = os.path.join(self.output_dir, output_filename)
         last_error = None
+        provider = (os.getenv("TTS_PROVIDER") or "auto").strip().lower()
+        if provider == "piper":
+            wav_path = os.path.splitext(output_path)[0] + ".wav"
+            piper_audio = self._generate_piper_audio(
+                text, wav_path, self._language_code(self.voice)
+            )
+            if piper_audio:
+                return piper_audio
+            raise RuntimeError("TTS_PROVIDER=piper but no matching Piper voice is available.")
+        if provider == "local":
+            local_audio = self._generate_local_audio(text, output_path)
+            if local_audio:
+                return local_audio
+            raise RuntimeError(
+                f"TTS_PROVIDER=local but no offline '{self._language_code(self.voice)}' voice is available."
+            )
+        if provider not in {"auto", "edge"}:
+            raise ValueError("TTS_PROVIDER must be one of: auto, edge, local, piper.")
 
         for attempt in range(retries):
             try:
