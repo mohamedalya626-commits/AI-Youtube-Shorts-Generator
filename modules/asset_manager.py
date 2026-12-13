@@ -112,9 +112,11 @@ class AssetManager:
             or "1872" in query_lower or "victorian" in query_lower
         )
         modern_markers = (
-            "uss ", "submarine", "aircraft carrier", "nuclear", "world war",
+            "uss ", "hms ", "submarine", "aircraft carrier", "nuclear", "world war",
             "wwii", "1940", "1950", "1960", "1970", "1980", "modern",
-            "contemporary", "21st century",
+            "contemporary", "21st century", "warship", "naval vessel",
+            "naval ship", "royal navy", "ministry of defence", "defence imagery",
+            "destroyer", "frigate", "missile", "helicopter deck", "radar mast",
         )
         if nineteenth_century and any(marker in searchable for marker in modern_markers):
             return False
