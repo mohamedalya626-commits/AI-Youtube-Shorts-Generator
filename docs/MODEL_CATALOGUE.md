@@ -26,3 +26,12 @@ The listed model files total approximately 16.9 GB on disk, before caches and ge
 Wan-AI's Hugging Face model page lists Apache-2.0 for TI2V-5B. Check the exact repackaged model files, text encoder, VAE, custom nodes, input assets and current license texts before commercial distribution. A repository's code license does not automatically license every model dependency.
 
 LTX-2.x remains an experimental option only: the inference code and model weights have separate licenses. Do not enable it as a default commercial engine without a fresh review of the current weights license.
+
+
+## Local scriptwriter: Qwen 2.5 3B via Ollama
+
+The catalogue includes `qwen2.5:3b` as the small local starter for script and metadata generation. Ollama pulls the model on first use. It runs without Gemini API requests or per-generation vendor credits. Larger Qwen variants can be selected on stronger GPU workers. The model card lists Apache-2.0; verify the exact model tag and quantization before commercial deployment.
+
+## Offline speech: Piper Arabic Kareem Medium
+
+The catalogue includes the official Piper `ar_JO-kareem-medium` voice as an optional offline Arabic fallback. It is Jordanian Arabic, not Tunisian dialect. The Piper voice repository lists MIT, but the exact model card and voice data rights must still be reviewed before commercial use. See [Piper setup](PIPER_TTS.md).
