@@ -327,6 +327,36 @@ def studio_upload_image():
     return {"ok": True, "image": result}, 201
 
 
+@app.route("/api/studio/workflows/<workflow_id>")
+@password_required
+def studio_workflow_details(workflow_id):
+    try:
+        return studio.workflow_details(workflow_id)
+    except KeyError:
+        abort(404)
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+
+
+@app.route("/api/studio/scene-generation", methods=["GET", "POST"])
+@password_required
+def studio_scene_generation():
+    if request.method == "GET":
+        return {"settings": studio.scene_generation_settings()}
+    payload = request.get_json(silent=True) or {}
+    try:
+        settings = studio.set_scene_generation(
+            payload.get("workflow_id", ""),
+            payload.get("prompt_node_id", ""),
+            payload.get("prompt_input", "text"),
+        )
+    except KeyError:
+        return {"ok": False, "error": "Saved workflow not found."}, 404
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {"ok": True, "settings": settings}
+
+
 @app.route("/api/studio/jobs", methods=["GET", "POST"])
 @password_required
 def studio_jobs():
