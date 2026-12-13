@@ -5,6 +5,7 @@ import time
 import hashlib
 from pathlib import Path
 from google import genai
+from modules.providers.ollama import OllamaClient
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -82,34 +83,62 @@ def _model_candidates():
 
 
 def _generate(prompt, retries=2, json_mode=False):
+    """Generate with a local Ollama model or Gemini, according to configuration.
+
+    LLM_PROVIDER=ollama avoids remote API quotas entirely. In auto mode, Gemini
+    is attempted first when configured, then Ollama when an explicit local
+    model/server setting is present.
     """
-    Try the configured model first, then independent model quota buckets.
-    Never retry a model after a daily-quota response.
-    """
-    client = _get_client()
+    provider = (os.getenv("LLM_PROVIDER") or "auto").strip().lower()
+    if provider in {"ollama", "local"}:
+        return OllamaClient().generate(prompt, json_mode=json_mode)
+    if provider not in {"auto", "gemini"}:
+        raise ValueError("LLM_PROVIDER must be one of: auto, gemini, ollama.")
+
     last_error = None
-    for model in _model_candidates():
-        for attempt in range(retries):
-            try:
-                print(f"   🤖 Gemini request using {model}...")
-                config = {"response_mime_type": "application/json"} if json_mode else None
-                return client.models.generate_content(
-                    model=model, contents=prompt, config=config
-                )
-            except Exception as error:
-                last_error = error
-                if _is_daily_quota_error(error):
-                    print(f"   ⛔ Daily quota exhausted for {model}; trying the next model.")
-                    break
-                if not _is_retryable(error) or attempt == retries - 1:
-                    print(f"   ⚠️ {model} unavailable; moving to the next model if available.")
-                    break
-                wait = _retry_delay(error) or 2 ** (attempt + 1)
-                print(f"   ⚠️ {model} rate-limited. One bounded retry in {wait:.0f}s...")
-                time.sleep(wait)
+    client = None
+    try:
+        client = _get_client()
+    except Exception as error:
+        last_error = error
+
+    if client is not None:
+        for model in _model_candidates():
+            for attempt in range(retries):
+                try:
+                    print(f"   🤖 Gemini request using {model}...")
+                    config = {"response_mime_type": "application/json"} if json_mode else None
+                    return client.models.generate_content(
+                        model=model, contents=prompt, config=config
+                    )
+                except Exception as error:
+                    last_error = error
+                    if _is_daily_quota_error(error):
+                        print(f"   ⛔ Daily quota exhausted for {model}; trying the next model.")
+                        break
+                    if not _is_retryable(error) or attempt == retries - 1:
+                        print(f"   ⚠️ {model} unavailable; moving to the next model if available.")
+                        break
+                    wait = _retry_delay(error) or 2 ** (attempt + 1)
+                    print(f"   ⚠️ {model} rate-limited. One bounded retry in {wait:.0f}s...")
+                    time.sleep(wait)
+
+    if provider == "gemini":
+        raise RuntimeError(
+            "Gemini was selected but no configured Gemini model is available. "
+            f"Last error: {last_error}"
+        ) from last_error
+
+    if os.getenv("OLLAMA_MODEL") or os.getenv("OLLAMA_URL"):
+        try:
+            print(f"   🧠 Falling back to local Ollama model {os.getenv('OLLAMA_MODEL', 'qwen2.5:3b')}...")
+            return OllamaClient().generate(prompt, json_mode=json_mode)
+        except Exception as error:
+            last_error = error
+
     raise RuntimeError(
-        "All configured Gemini models are unavailable or out of quota. "
-        "Check AI Studio model access/rate limits, then retry after reset. "
+        "No configured LLM provider is available. Configure Gemini or set "
+        "LLM_PROVIDER=ollama and install/pull a local Ollama model. "
         f"Last error: {last_error}"
     ) from last_error
 
