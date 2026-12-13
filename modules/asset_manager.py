@@ -4,6 +4,7 @@ Each still is rendered into a short vertical MP4 with a subtle Ken Burns move,
 so the existing A/B scene composer can keep working without Pexels credentials.
 """
 import html
+import json
 import math
 import os
 import random
@@ -14,6 +15,8 @@ from urllib.parse import quote
 import ffmpeg
 import requests
 from PIL import Image, ImageDraw
+
+from modules.providers.comfyui import ComfyUIClient, ComfyUIError
 from dotenv import load_dotenv
 
 
@@ -45,6 +48,7 @@ class AssetManager:
         )
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": self.USER_AGENT})
+        self.comfyui = ComfyUIClient()
         self._attributions = []
 
     @staticmethod
@@ -380,6 +384,95 @@ class AssetManager:
             image_path, filename, duration=duration, variant=variant
         )
 
+    def _load_scene_video_workflow(self):
+        """Load a user-approved ComfyUI API workflow saved through the Studio."""
+        workflow_id = os.getenv("COMFYUI_SCENE_WORKFLOW_ID", "").strip()
+        workflow_file = os.getenv("COMFYUI_SCENE_WORKFLOW_FILE", "").strip()
+        if not workflow_id and not workflow_file:
+            return None
+
+        if workflow_id:
+            import re
+            slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", workflow_id).strip("-_").lower()
+            if not slug or len(slug) > 64:
+                raise ValueError("COMFYUI_SCENE_WORKFLOW_ID is invalid.")
+            studio_dir = os.getenv("STUDIO_DATA_DIR", os.path.join("data", "studio"))
+            path = os.path.join(studio_dir, "workflows", slug + ".json")
+        else:
+            path = workflow_file
+
+        with open(path, "r", encoding="utf-8") as handle:
+            workflow = json.load(handle)
+        if not isinstance(workflow, dict) or not workflow:
+            raise ValueError("ComfyUI scene workflow must be a non-empty API-format object.")
+        return workflow
+
+    def render_comfy_scene_clip(self, query, filename, duration=5, variant=0):
+        """Generate one short scene through the user's own ComfyUI/Wan workflow."""
+        try:
+            workflow = self._load_scene_video_workflow()
+            if workflow is None:
+                return None
+
+            node_id = os.getenv("COMFYUI_SCENE_PROMPT_NODE_ID", "").strip()
+            input_name = os.getenv("COMFYUI_SCENE_PROMPT_INPUT", "text").strip() or "text"
+            if not node_id or node_id not in workflow:
+                raise ValueError(
+                    "Set COMFYUI_SCENE_PROMPT_NODE_ID to the positive prompt node in the saved API workflow."
+                )
+            node = workflow[node_id]
+            if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+                raise ValueError("Configured ComfyUI prompt node has no inputs object.")
+
+            prompt = (
+                f"{query}. Cinematic documentary footage, historically accurate details, "
+                "realistic lighting, coherent subject, vertical portrait composition, "
+                "no subtitles, no captions, no written text, no logos."
+            )
+            node["inputs"][input_name] = prompt
+
+            # Adapt common video-latent nodes to portrait output and a short shot.
+            width = int(os.getenv("COMFYUI_SCENE_WIDTH", "704"))
+            height = int(os.getenv("COMFYUI_SCENE_HEIGHT", "1280"))
+            frames = int(os.getenv("COMFYUI_SCENE_FRAMES", "81"))
+            for candidate in workflow.values():
+                if not isinstance(candidate, dict):
+                    continue
+                inputs = candidate.get("inputs", {})
+                if not isinstance(inputs, dict):
+                    continue
+                node_type = str(candidate.get("class_type", ""))
+                if node_type in {"Wan22ImageToVideoLatent", "EmptyHunyuanLatentVideo"}:
+                    if "width" in inputs:
+                        inputs["width"] = width
+                    if "height" in inputs:
+                        inputs["height"] = height
+                    if "length" in inputs:
+                        inputs["length"] = frames
+
+            prompt_id = self.comfyui.submit({"workflow": workflow})
+            timeout = float(os.getenv("COMFYUI_SCENE_TIMEOUT_SECONDS", "1200"))
+            self.comfyui.wait_for_completion(prompt_id, timeout=timeout, poll_interval=3)
+            video_outputs = [
+                item for item in self.comfyui.outputs(prompt_id)
+                if item.get("media_type") == "video"
+            ]
+            if not video_outputs:
+                raise ComfyUIError("ComfyUI completed but returned no video output.")
+            output = video_outputs[0]
+            extension = os.path.splitext(str(output.get("filename", "")))[1] or ".mp4"
+            destination = os.path.join(
+                self.assets_dir, os.path.splitext(filename)[0] + extension
+            )
+            result = self.comfyui.download_output(output, destination)
+            if not os.path.isfile(result) or os.path.getsize(result) == 0:
+                raise ComfyUIError("Downloaded ComfyUI scene is empty.")
+            print(f"      🎥 Generated scene with self-hosted ComfyUI: {os.path.basename(result)}")
+            return result
+        except Exception as error:
+            print(f"      ⚠️ ComfyUI scene generation unavailable: {error}")
+            return None
+
     def _record_attribution(self, record):
         metadata = record["metadata"]
         author = self._metadata_value(metadata, "Artist")
@@ -430,10 +523,28 @@ class AssetManager:
                     self._record_attribution(record)
                 paths.append(clip_path)
 
+            # Fill only missing visual slots with user-controlled AI video generation.
+            # Existing licensed Commons images remain credited and are never replaced.
+            for index, query in enumerate(queries):
+                if not paths[index]:
+                    generated = self.render_comfy_scene_clip(
+                        query,
+                        f"scene_{scene_id}_{'a' if index == 0 else 'b'}.mp4",
+                        duration=6,
+                        variant=index,
+                    )
+                    if generated:
+                        paths[index] = generated
+
             path_a, path_b = paths
             if path_a and path_b:
                 video_pairs.append((path_a, path_b))
-                print(f"   ✅ Scene {scene_id}: two licensed, relevant visuals ready.")
+                if all(records):
+                    print(f"   ✅ Scene {scene_id}: two licensed, relevant visuals ready.")
+                elif any(records):
+                    print(f"   ✅ Scene {scene_id}: licensed stock plus self-hosted AI video ready.")
+                else:
+                    print(f"   🎥 Scene {scene_id}: two self-hosted AI video shots ready.")
                 continue
 
             # Reuse a single verified subject image only as a transparent fallback,
