@@ -12,6 +12,7 @@ Pexels quota.
 """
 import argparse
 import os
+from pathlib import Path
 import secrets
 import subprocess
 import sys
@@ -285,7 +286,7 @@ def studio_editor_doctor():
 def studio_editor_import_latest():
     output_dir = os.path.join(PROJECT_ROOT, "assets", "final")
     candidates = [
-        path for path in __import__("pathlib").Path(output_dir).glob("*.mp4")
+        path for path in Path(output_dir).glob("*.mp4")
         if path.is_file() and path.stat().st_size > 0
     ]
     if not candidates:
