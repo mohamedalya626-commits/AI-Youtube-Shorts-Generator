@@ -75,6 +75,9 @@
   <button class="secondary" id="uploadImage">Upload reference image to ComfyUI</button>
   <p class="muted" id="imageInfo">After upload, use the returned filename in your workflow's LoadImage node.</p>
   <div class="error" id="imageError"></div>
+  <label for="workflowFile">Or load an API workflow JSON file</label>
+  <input id="workflowFile" type="file" accept=".json,application/json">
+  <button class="secondary" id="loadWorkflowFile">Load file into editor</button>
   <label for="workflowName">Workflow name</label>
   <input id="workflowName" maxlength="64" placeholder="e.g. Wan 2.2 image to video">
   <label for="workflowJson">API workflow JSON</label>
@@ -281,6 +284,19 @@ async function uploadImage() {
   finally { $('uploadImage').disabled=false; }
 }
 
+async function loadWorkflowFile() {
+  const file=$('workflowFile').files[0];
+  if (!file) { $('saveError').textContent='Choose a JSON workflow file first.'; return; }
+  if (file.size > 5*1024*1024) { $('saveError').textContent='Workflow file exceeds 5 MB.'; return; }
+  try {
+    const text=await file.text();
+    JSON.parse(text);
+    $('workflowJson').value=text;
+    $('workflowName').value=file.name.replace(/\.json$/i,'');
+    $('saveError').textContent='Workflow loaded. Review it, then save.';
+  } catch(e) { $('saveError').textContent='Invalid workflow JSON: '+e.message; }
+}
+
 async function saveWorkflow() {
   $('saveError').textContent = '';
   let workflow;
@@ -366,6 +382,7 @@ $('editorDoctor').addEventListener('click', editorDoctor);
 $('editorStart').addEventListener('click', editorStart);
 $('editorImport').addEventListener('click', editorImport);
 $('saveWorkflow').addEventListener('click', saveWorkflow);
+$('loadWorkflowFile').addEventListener('click', loadWorkflowFile);
 $('workflowSelect').addEventListener('change', () => workflowDetails().catch(e => $('sceneGenerationError').textContent=e.message));
 $('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
 $('uploadImage').addEventListener('click', uploadImage);
