@@ -55,6 +55,11 @@
 <div class="card">
   <h2 style="font-size:1rem">1. Save a ComfyUI workflow</h2>
   <p class="muted">In ComfyUI choose “Save (API Format)”. Paste the JSON below. This first version accepts API-format workflows; it does not install model weights or custom nodes for you.</p>
+  <label for="referenceImage">Optional start image for image-to-video</label>
+  <input id="referenceImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+  <button class="secondary" id="uploadImage">Upload reference image to ComfyUI</button>
+  <p class="muted" id="imageInfo">After upload, use the returned filename in your workflow's LoadImage node.</p>
+  <div class="error" id="imageError"></div>
   <label for="workflowName">Workflow name</label>
   <input id="workflowName" maxlength="64" placeholder="e.g. Wan 2.2 image to video">
   <label for="workflowJson">API workflow JSON</label>
@@ -152,6 +157,21 @@ async function workflows() {
   }
 }
 
+async function uploadImage() {
+  $('imageError').textContent='';
+  const file=$('referenceImage').files[0];
+  if (!file) { $('imageError').textContent='Choose an image first.'; return; }
+  if (file.size > 50*1024*1024) { $('imageError').textContent='Maximum image size is 50 MB.'; return; }
+  const body=new FormData(); body.append('image',file);
+  $('uploadImage').disabled=true;
+  try {
+    const data=await api('/api/studio/upload-image',{method:'POST',body});
+    const ref=data.image;
+    escText($('imageInfo'),'Uploaded to ComfyUI input: '+ref.name+(ref.subfolder ? ' (folder '+ref.subfolder+')' : '')+'. Set this filename in the LoadImage node, then save your API workflow.');
+  } catch(e) { $('imageError').textContent=e.message; }
+  finally { $('uploadImage').disabled=false; }
+}
+
 async function saveWorkflow() {
   $('saveError').textContent = '';
   let workflow;
@@ -234,6 +254,7 @@ $('checkHealth').addEventListener('click', health);
 $('editorDoctor').addEventListener('click', editorDoctor);
 $('editorStart').addEventListener('click', editorStart);
 $('saveWorkflow').addEventListener('click', saveWorkflow);
+$('uploadImage').addEventListener('click', uploadImage);
 $('runWorkflow').addEventListener('click', runWorkflow);
 health(); editorHealth(); workflows().catch(e => $('saveError').textContent=e.message); jobs();
 setInterval(() => { health(); jobs(); }, 6000);
