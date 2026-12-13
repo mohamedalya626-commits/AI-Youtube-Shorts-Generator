@@ -110,6 +110,14 @@ class AssetManager:
         title_matched = tokens & set(re.findall(r"[a-z0-9]+", title))
 
         query_lower = str(query or "").lower()
+        # Named historical subjects are hard anchors, not optional keywords.
+        if "mary celeste" in query_lower and "mary celeste" not in searchable:
+            return False
+        if "vesuvius" in query_lower and "vesuvius" not in searchable:
+            return False
+        if "pompeii" in query_lower and "pompeii" not in searchable:
+            return False
+
         nineteenth_century = (
             "19th century" in query_lower or "1800s" in query_lower
             or "1872" in query_lower or "victorian" in query_lower
