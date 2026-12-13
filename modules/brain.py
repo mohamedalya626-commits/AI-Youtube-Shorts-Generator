@@ -186,14 +186,14 @@ class ContentBrain:
         topic_lower = topic.lower()
         if "mary celeste" in topic_lower:
             visuals = [
-                ("Mary Celeste 1872 sailing ship archival illustration", "19th century brigantine Atlantic Ocean"),
+                ("Mary Celeste 1872 sailing ship archival illustration", "Mary Celeste 19th century brigantine Atlantic Ocean"),
                 ("Mary Celeste New York harbor 1872 historical ship", "19th century merchant sailing vessel"),
-                ("19th century sailing ship captain cabin", "Mary Celeste deck 1872 historical illustration"),
+                ("Mary Celeste 19th century sailing ship captain cabin", "Mary Celeste deck 1872 historical illustration"),
                 ("Mary Celeste abandoned ship Atlantic 1872", "19th century sailing ship davits lifeboat"),
-                ("Atlantic Ocean 1872 merchant sailing ship", "19th century sailing ship storm painting"),
-                ("Mary Celeste cargo hold barrels 1872", "19th century brigantine cargo deck"),
-                ("Mary Celeste 1872 maritime inquiry documents", "19th century court investigation records"),
-                ("Mary Celeste 1872 brigantine historical illustration", "19th century Atlantic sailing ship"),
+                ("Mary Celeste Atlantic Ocean 1872 merchant sailing ship", "Mary Celeste 19th century sailing ship storm painting"),
+                ("Mary Celeste cargo hold barrels 1872", "Mary Celeste 19th century brigantine cargo deck"),
+                ("Mary Celeste 1872 maritime inquiry documents", "Mary Celeste 19th century court investigation records"),
+                ("Mary Celeste 1872 brigantine historical illustration", "Mary Celeste 19th century Atlantic sailing ship"),
             ]
         elif "pompeii" in topic_lower or "vesuvius" in topic_lower:
             visuals = [
