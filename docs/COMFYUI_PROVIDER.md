@@ -42,7 +42,7 @@ The Studio can also select one saved workflow as the automatic scene fallback us
 1. Save the official Wan2.2 5B **text-to-video** workflow in API format and import it into the Studio.
 2. Select the saved workflow. The Studio lists prompt nodes; choose the **positive** text prompt node (not the negative prompt node).
 3. Select **Use this workflow for automatic scene shots**. Enable the AI-first checkbox if you want AI shots even when a matching Wikimedia image exists.
-4. The setting is stored in `data/studio/settings.json`. The next Shorts run reads it automatically.
+4. The setting is stored in `data/studio/settings.json`. The next Shorts run reads it automatically. Each generated shot also records its workflow, model label, prompt, resolution, frame count and output filename in an `assets/final/attributions/<job-id>.generation.json` sidecar for reproducibility and license review.
 
 When AI-first is off, the pipeline prefers relevant licensed Commons media and asks ComfyUI only for missing visual slots. When AI-first is on, it attempts to generate both scene shots with your ComfyUI workflow first, then falls back to licensed stock if a generation fails. If all sources fail, the final fallback is a subject-aware illustrated motion graphic rather than a blank colour card.
 
