@@ -16,18 +16,33 @@ class StudioRoutesTests(unittest.TestCase):
         self.fake_client.outputs.return_value = []
         self.fake_client.cancel.return_value = True
         self.old_studio = webapp.studio
+        self.old_editor = webapp.editor
+        self.fake_editor = Mock()
+        self.fake_editor.health.return_value = {"ok": True, "installed": True}
+        self.fake_editor.doctor.return_value = {"ok": True, "report": {"ffmpeg": True}}
+        self.fake_editor.start_ui.return_value = {"ok": True, "url": "http://127.0.0.1:5573"}
+        webapp.editor = self.fake_editor
         webapp.studio = StudioService(self.tmp.name, client=self.fake_client)
         webapp.app.config.update(TESTING=True)
         self.client = webapp.app.test_client()
 
     def tearDown(self):
         webapp.studio = self.old_studio
+        webapp.editor = self.old_editor
         self.tmp.cleanup()
 
     def test_studio_page_loads(self):
         response = self.client.get("/studio")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"AI Video Studio", response.data)
+
+    def test_editor_health_doctor_and_start(self):
+        health = self.client.get("/api/studio/editor/health")
+        self.assertTrue(health.get_json()["ok"])
+        doctor = self.client.post("/api/studio/editor/doctor")
+        self.assertTrue(doctor.get_json()["ok"])
+        started = self.client.post("/api/studio/editor/start")
+        self.assertEqual(started.get_json()["url"], "http://127.0.0.1:5573")
 
     def test_health_endpoint(self):
         response = self.client.get("/api/studio/health")
