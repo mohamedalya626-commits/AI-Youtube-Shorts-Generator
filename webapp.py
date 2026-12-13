@@ -311,6 +311,18 @@ def studio_editor_start():
     return result
 
 
+@app.route("/api/studio/models")
+@password_required
+def studio_models():
+    catalog_path = os.path.join(PROJECT_ROOT, "models", "catalog.json")
+    try:
+        with open(catalog_path, "r", encoding="utf-8") as handle:
+            catalog = json.load(handle)
+        return {"models": catalog.get("models", [])}
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}, 500
+
+
 @app.route("/api/studio/llm/health")
 @password_required
 def studio_llm_health():
