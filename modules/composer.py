@@ -20,6 +20,25 @@ class Composer:
         except:
             return 0.0
 
+    @staticmethod
+    def _resolve_subtitle_font():
+        """Prefer an installed Arabic-capable font; never silently assume Arial supports Arabic."""
+        configured = os.getenv("SUBTITLE_FONT")
+        candidates = [
+            configured,
+            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/opentype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        for path in candidates:
+            if path and os.path.isfile(path):
+                return path
+        raise RuntimeError(
+            "No Arabic-capable subtitle font found. Install fonts-noto-core/fonts-noto-extra "
+            "or set SUBTITLE_FONT to an Arabic font file."
+        )
+
     def _subtitle_filter(self, video_stream, scene):
         """Burn readable, shaped Arabic captions into each scene."""
         caption = str(scene.get('text', '')).strip()
@@ -49,7 +68,7 @@ class Composer:
 
         # A relative forward-slash path avoids FFmpeg's Windows drive-colon parsing.
         subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\", "/")
-        font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
+        font_path = self._resolve_subtitle_font()
         options = {
             "textfile": subtitle_ref,
             "fontsize": caption_font_size,
@@ -65,10 +84,7 @@ class Composer:
             "fix_bounds": 1,
             "text_shaping": 1,
         }
-        if os.path.isfile(font_path):
-            options["fontfile"] = font_path
-        else:
-            options["font"] = "Arial"
+        options["fontfile"] = font_path
         return ffmpeg.filter(video_stream, "drawtext", **options)
 
     def process_scene(self, scene, video_pair, is_avatar=False):
@@ -173,7 +189,14 @@ class Composer:
         avatar_indices = []
         
         # Only inject if we have enough scenes (need at least 4 scenes to safely pick 2 middle ones)
-        if len(script_data) >= 4 and os.path.exists(self.avatar_path):
+        # Documentary footage must not receive a random generic avatar: it can
+        # contradict the narration (e.g. a modern woman in a Pompeii short).
+        # Avatar injection is now an explicit opt-in for formats that need it.
+        if (
+            os.getenv("ENABLE_AVATAR", "0").strip().lower() in {"1", "true", "yes"}
+            and len(script_data) >= 4
+            and os.path.exists(self.avatar_path)
+        ):
             valid_range = list(range(1, len(script_data) - 1)) # All valid middle indices
             
             # Pick 2 unique indices if possible, otherwise just 1
