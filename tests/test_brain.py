@@ -74,6 +74,12 @@ class SanitizeScriptTests(unittest.TestCase):
 
 
 
+    def test_offline_visuals_are_specific_to_named_historical_topics(self):
+        mary = ContentBrain._offline_script("The Mary Celeste mystery", "ar-TN")
+        pompeii = ContentBrain._offline_script("Pompeii and Mount Vesuvius", "ar-TN")
+        self.assertTrue(all("Mary Celeste" in scene["visual_1"] for scene in mary))
+        self.assertTrue(all("Pompeii" in scene["visual_1"] or "Vesuvius" in scene["visual_1"] for scene in pompeii))
+
     def test_offline_script_is_used_and_cached_when_all_models_fail(self):
         with tempfile.TemporaryDirectory() as cache_dir:
             with patch.dict(os.environ, {"SCRIPT_CACHE_DIR": cache_dir}, clear=False):
