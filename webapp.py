@@ -280,6 +280,23 @@ def studio_editor_doctor():
     return editor.doctor()
 
 
+@app.route("/api/studio/editor/import-latest", methods=["POST"])
+@password_required
+def studio_editor_import_latest():
+    output_dir = os.path.join(PROJECT_ROOT, "assets", "final")
+    candidates = [
+        path for path in __import__("pathlib").Path(output_dir).glob("*.mp4")
+        if path.is_file() and path.stat().st_size > 0
+    ]
+    if not candidates:
+        return {"ok": False, "error": "No rendered MP4 files are available in assets/final yet."}, 404
+    latest = max(candidates, key=lambda path: path.stat().st_mtime)
+    result = editor.import_media([str(latest)])
+    if not result.get("ok"):
+        return result, 400
+    return result, 201
+
+
 @app.route("/api/studio/editor/start", methods=["POST"])
 @password_required
 def studio_editor_start():
