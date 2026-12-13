@@ -239,7 +239,7 @@ class ComfyUIClient:
                 raise ComfyUIError("ComfyUI returned an empty output file.")
             os.replace(temporary, destination_path)
             return str(destination_path)
-        except (requests.RequestException, OSError, ValueError) as exc:
+        except Exception as exc:
             if temporary.exists():
                 temporary.unlink()
             if isinstance(exc, ComfyUIError):
