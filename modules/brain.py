@@ -183,16 +183,41 @@ class ContentBrain:
             ],
         }
         texts = templates.get(lang, templates["en"])
-        visuals = [
-            ("historical documents archive", "old handwritten letter"),
-            ("research library books", "archival newspaper"),
-            ("museum historical artifact", "old map closeup"),
-            ("historical photograph archive", "document evidence"),
-            ("timeline historical illustration", "antique object detail"),
-            ("researcher examining documents", "library archive shelves"),
-            ("museum evidence display", "historical records"),
-            ("open history book", "old map on desk"),
-        ]
+        topic_lower = topic.lower()
+        if "mary celeste" in topic_lower:
+            visuals = [
+                ("Mary Celeste 1872 sailing ship archival illustration", "19th century brigantine Atlantic Ocean"),
+                ("Mary Celeste New York harbor 1872 historical ship", "19th century merchant sailing vessel"),
+                ("19th century sailing ship captain cabin", "Mary Celeste deck 1872 historical illustration"),
+                ("Mary Celeste abandoned ship Atlantic 1872", "19th century sailing ship davits lifeboat"),
+                ("Atlantic Ocean 1872 merchant sailing ship", "19th century sailing ship storm painting"),
+                ("Mary Celeste cargo hold barrels 1872", "19th century brigantine cargo deck"),
+                ("Mary Celeste 1872 maritime inquiry documents", "19th century court investigation records"),
+                ("Mary Celeste 1872 brigantine historical illustration", "19th century Atlantic sailing ship"),
+            ]
+        elif "pompeii" in topic_lower or "vesuvius" in topic_lower:
+            visuals = [
+                ("Mount Vesuvius eruption 79 AD Pompeii painting", "ancient Roman Pompeii city ruins"),
+                ("Pompeii ancient Roman forum ruins 79 AD", "Pompeii basilica Roman columns"),
+                ("Mount Vesuvius 79 AD eruption ash cloud", "ancient Pompeii Roman city ash"),
+                ("Pompeii pyroclastic surge 79 AD illustration", "ancient Roman street volcanic ash"),
+                ("Pompeii volcanic ash layers 79 AD", "Pompeii ancient Roman thermopolium counter"),
+                ("Pompeii 18th century archaeological excavation", "House of the Vettii Pompeii Roman fresco"),
+                ("Pompeii plaster casts victims 79 AD", "Giuseppe Fiorelli plaster cast technique"),
+                ("Pompeii aerial archaeological ruins Mount Vesuvius", "ancient Roman mosaic Pompeii"),
+            ]
+        else:
+            topic_term = re.sub(r"[^a-zA-Z0-9 -]", " ", topic).strip()[:48]
+            visuals = [
+                (f"{topic_term} historical archival photograph", f"{topic_term} original historical document"),
+                (f"{topic_term} named location historical image", f"{topic_term} period map"),
+                (f"{topic_term} original artifact museum", f"{topic_term} archival illustration"),
+                (f"{topic_term} documented event historical photograph", f"{topic_term} period newspaper"),
+                (f"{topic_term} physical evidence closeup", f"{topic_term} historical site"),
+                (f"{topic_term} original records archive", f"{topic_term} named artifact detail"),
+                (f"{topic_term} historical location aerial view", f"{topic_term} museum evidence display"),
+                (f"{topic_term} archival illustration", f"{topic_term} original document"),
+            ]
         return [
             {"id": index + 1, "text": text, "visual_1": visuals[index][0],
              "visual_2": visuals[index][1], "mood": "documentary",
@@ -262,7 +287,10 @@ class ContentBrain:
       - **visual_1:** Matches the *start* of the sentence.
       - **visual_2:** Matches the *end* of the sentence or provides a reaction/context.
     - **Strictly Literal:** If the text is "The economy crashed," do NOT search "sad man". Search "Stock market red chart".
-    - **Search Precision:** Use 3-6 concrete English words. Include the exact historical subject, place, object, or event whenever possible.
+    - **Search Precision:** Use 4-8 concrete English words. Every query must include the exact named subject (for example, Mary Celeste or Mount Vesuvius) and the correct period/date when historically relevant (for example, 1872 or 79 AD).
+    - **Temporal Accuracy:** Never use a modern ship, submarine, building, uniform, vehicle, instrument, or photograph to illustrate a 19th-century or ancient event. Include the era in the query and select period-matched evidence.
+    - **Named-entity consistency:** If the topic is about one named ship, person, place, or event, repeat its exact name in both visual queries for every scene unless the scene explicitly concerns a different named object.
+    - **No broad substitutes:** Do not use a generic ship interior, generic volcano, generic Roman ruin, or generic map when the narration refers to a specific historical subject and period.
     - **No Generic Filler:** Do not use generic "woman portrait", "man portrait", "office", "sad person", or unrelated mood imagery unless that exact person or setting is essential to the narrated fact.
     - **Evidence-led visuals:** Prefer archival photographs, maps, original documents, named ships, archaeological sites, buildings, and physical objects directly tied to the topic.
     - **Scene relevance:** Both visual searches must illustrate the actual narration, not merely share its mood or broad category.
