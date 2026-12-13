@@ -2,8 +2,6 @@ import os
 import random
 import ffmpeg
 from PIL import Image, ImageDraw, ImageFont
-import arabic_reshaper
-from bidi.algorithm import get_display
 
 class Composer:
     def __init__(self, job_id=None):
@@ -25,79 +23,93 @@ class Composer:
 
     @staticmethod
     def _resolve_subtitle_font():
-        """Prefer an installed Arabic-capable font; never silently assume Arial supports Arabic."""
+        """Choose an Arabic-capable font; Pillow RAQM handles shaping and bidi."""
         configured = os.getenv("SUBTITLE_FONT")
         candidates = [
             configured,
-            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
             "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-            "/usr/share/fonts/opentype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/opentype/fonts-hosny-amiri/Amiri-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         ]
         for path in candidates:
             if path and os.path.isfile(path):
                 return path
         raise RuntimeError(
-            "No Arabic-capable subtitle font found. Install fonts-noto-core/fonts-noto-extra "
+            "No Arabic-capable subtitle font found. Install fonts-noto-core "
             "or set SUBTITLE_FONT to an Arabic font file."
         )
 
     @staticmethod
     def _shape_caption_line(line):
-        """Shape Arabic glyphs and apply the Unicode bidirectional algorithm."""
-        return get_display(arabic_reshaper.reshape(str(line)))
+        """Keep logical Unicode order; RAQM performs Arabic shaping and bidi."""
+        return str(line)
+
+    @staticmethod
+    def _caption_width(draw, text, font):
+        box = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
+        return box[2] - box[0]
 
     def _render_caption_image(self, scene):
-        """Render captions with Pillow instead of FFmpeg drawtext.
+        """Render legible RTL captions with measured wrapping and RAQM."""
+        from PIL import features
 
-        This avoids dependence on the runner's libharfbuzz build and preserves
-        Arabic joining, RTL ordering, punctuation and mixed Latin/numerals.
-        """
         caption = str(scene.get("text", "")).strip()
         if not caption:
             return None
-
-        words = caption.split()
-        lines, current = [], ""
-        for word in words:
-            candidate = f"{current} {word}".strip()
-            if len(candidate) > 30 and current:
-                lines.append(current)
-                current = word
-            else:
-                current = candidate
-        if current:
-            lines.append(current)
-        lines = lines[:7]
+        if not features.check("raqm"):
+            raise RuntimeError(
+                "Pillow lacks libraqm; Arabic caption shaping is unavailable. "
+                "Install a Pillow build with RAQM support."
+            )
 
         font_path = self._resolve_subtitle_font()
-        font_size = 50 if len(lines) <= 2 else (44 if len(lines) <= 4 else 38)
-        font = ImageFont.truetype(font_path, font_size)
-        shaped = [self._shape_caption_line(line) for line in lines]
-
-        canvas = Image.new("RGBA", (1080, 420), (0, 0, 0, 0))
+        canvas = Image.new("RGBA", (1080, 500), (0, 0, 0, 0))
         draw = ImageDraw.Draw(canvas)
-        metrics = [draw.textbbox((0, 0), line, font=font, stroke_width=1) for line in shaped]
-        widths = [bbox[2] - bbox[0] for bbox in metrics]
-        heights = [bbox[3] - bbox[1] for bbox in metrics]
-        line_gap = 12
-        text_width = max(widths, default=0)
-        text_height = sum(heights) + line_gap * max(0, len(lines) - 1)
-        box_width = min(1020, text_width + 72)
-        box_height = min(390, text_height + 56)
+        max_text_width = 940
+        chosen = None
+
+        for font_size in (50, 46, 42, 38, 34, 30):
+            font = ImageFont.truetype(font_path, font_size, layout_engine=ImageFont.Layout.RAQM)
+            lines, current = [], ""
+            for word in caption.split():
+                candidate = f"{current} {word}".strip()
+                if current and self._caption_width(draw, candidate, font) > max_text_width:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            if current:
+                lines.append(current)
+
+            metrics = [
+                draw.textbbox((0, 0), line, font=font, direction="rtl", language="ar")
+                for line in lines
+            ]
+            heights = [max(1, box[3] - box[1]) for box in metrics]
+            text_height = sum(heights) + 10 * max(0, len(lines) - 1)
+            if text_height <= 420 and all(self._caption_width(draw, line, font) <= max_text_width for line in lines):
+                chosen = (font, lines, metrics, heights, text_height)
+                break
+
+        if chosen is None:
+            raise RuntimeError("Arabic caption could not fit into the safe subtitle area.")
+
+        font, lines, metrics, heights, text_height = chosen
+        box_width = min(1020, max(self._caption_width(draw, line, font) for line in lines) + 64)
+        box_height = min(470, text_height + 48)
         box_x = (1080 - box_width) // 2
-        box_y = (420 - box_height) // 2
+        box_y = (500 - box_height) // 2
         draw.rounded_rectangle(
             (box_x, box_y, box_x + box_width, box_y + box_height),
             radius=22,
-            fill=(0, 0, 0, 178),
-            outline=(255, 255, 255, 45),
+            fill=(0, 0, 0, 188),
+            outline=(255, 255, 255, 55),
             width=2,
         )
 
         y = box_y + (box_height - text_height) // 2
-        for line, height in zip(shaped, heights):
-            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=1)
+        for line, bbox, height in zip(lines, metrics, heights):
             line_width = bbox[2] - bbox[0]
             x = (1080 - line_width) // 2
             draw.text(
@@ -107,12 +119,12 @@ class Composer:
                 fill=(255, 255, 255, 255),
                 stroke_width=1,
                 stroke_fill=(0, 0, 0, 220),
+                direction="rtl",
+                language="ar",
             )
-            y += height + line_gap
+            y += height + 10
 
-        image_path = os.path.join(
-            self.temp_dir, f"caption_{scene.get('id', 'scene')}.png"
-        )
+        image_path = os.path.join(self.temp_dir, f"caption_{scene.get('id', 'scene')}.png")
         canvas.save(image_path, format="PNG", optimize=True)
         return image_path
 
