@@ -187,9 +187,9 @@ class ContentBrain:
         if "mary celeste" in topic_lower:
             visuals = [
                 ("Mary Celeste 1872 sailing ship archival illustration", "Mary Celeste 19th century brigantine Atlantic Ocean"),
-                ("Mary Celeste New York harbor 1872 historical ship", "19th century merchant sailing vessel"),
+                ("Mary Celeste New York harbor 1872 historical ship", "Mary Celeste 19th century merchant sailing vessel"),
                 ("Mary Celeste 19th century sailing ship captain cabin", "Mary Celeste deck 1872 historical illustration"),
-                ("Mary Celeste abandoned ship Atlantic 1872", "19th century sailing ship davits lifeboat"),
+                ("Mary Celeste abandoned ship Atlantic 1872", "Mary Celeste 19th century sailing ship davits lifeboat"),
                 ("Mary Celeste Atlantic Ocean 1872 merchant sailing ship", "Mary Celeste 19th century sailing ship storm painting"),
                 ("Mary Celeste cargo hold barrels 1872", "Mary Celeste 19th century brigantine cargo deck"),
                 ("Mary Celeste 1872 maritime inquiry documents", "Mary Celeste 19th century court investigation records"),
