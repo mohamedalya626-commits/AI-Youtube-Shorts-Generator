@@ -298,6 +298,35 @@ python main.py --runs 3 --upload             # batch, each one uploaded
 
 ---
 
+## 🧪 Self-hosted AI Video Studio (experimental)
+
+The repository now includes an optional ComfyUI provider and a browser-based Studio for running workflows on a GPU server you control. This is the path toward removing mandatory vendor credits; it does **not** create infinite compute. GPU time, RAM, storage and electricity/cloud rental remain real resource costs.
+
+### Start the Studio
+
+1. Install the Python requirements and configure `.env` from `.env.example`.
+2. Install/update ComfyUI on a local or remote GPU worker. Keep its API port private; use a VPN or authenticated reverse proxy for remote access.
+3. Set `COMFYUI_URL` to the ComfyUI API address reachable from the Flask app.
+4. Start this app with `python webapp.py` and open `http://127.0.0.1:8000/studio`.
+5. Load ComfyUI's official **Wan2.2 5B video generation** template, run it once inside ComfyUI to verify the model installation, then use **Save (API Format)**.
+6. Paste that API-format JSON into the Studio, save it, and submit a job. For image-to-video, upload a PNG/JPEG/WebP reference image in the Studio and use the returned filename in the workflow's `LoadImage` node.
+
+See [ComfyUI setup](docs/COMFYUI_PROVIDER.md), [model catalogue and licensing](docs/MODEL_CATALOGUE.md), and [Studio architecture](docs/SELF_HOSTED_PLATFORM_BLUEPRINT.md).
+
+### Optional local timeline editor
+
+[MakeMyClip Editor](https://github.com/MakeMyClip/editor) is available as an optional deterministic editing backend. Install Node.js 24+ and `npm install -g @makemyclip/editor`; the Studio can run its setup check and open its timeline UI. It is for trimming, arranging, captions, transitions and exports—not generative video. Review its separate FFmpeg binary license before commercial redistribution. See [MakeMyClip integration](docs/MAKEMYCLIP_EDITOR.md).
+
+### Current boundaries
+
+- The Studio supports saved ComfyUI API workflows, job submission/status, queued-job cancellation, reference image upload and completed-output preview.
+- Model files and ComfyUI custom nodes are installed separately on the GPU worker; the app does not silently download tens of gigabytes of weights.
+- A full visual node-graph editor, multi-user account system, shared object storage, automatic shot planning and production-grade queue orchestration are still future phases.
+- The first model candidate is Wan2.2 TI2V 5B; check its license and all dependency licenses before commercial deployment.
+- Do not expose the ComfyUI server or MakeMyClip editor directly to the public internet.
+
+---
+
 ## 🧩 Module Breakdown
 
 ### `brain.py` ( The Writer)
@@ -321,7 +350,7 @@ python main.py --runs 3 --upload             # batch, each one uploaded
 - **Input:** Audio files + Video files.
 - **Logic:**
 - **Scene Processing:** Cuts the scene duration in half. Plays Video A for the first half, Video B for the second half.
-- **Avatar Injection:** Identifies a random "middle" scene (not hook/outro) and replaces the stock footage with your Avatar loop.
+- **Avatar Injection:** Disabled by default for documentary relevance. Set `ENABLE_AVATAR=1` only for formats where a presenter/avatar is intentionally part of the creative brief.
 - **Stitching:** Merges all scenes using `xfade` transitions (wipes, slides).
 - **Rendering:** Exports as `yuv420p` H.264 MP4 with `faststart` flags for maximum compatibility.
 
