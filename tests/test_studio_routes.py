@@ -61,6 +61,21 @@ class StudioRoutesTests(unittest.TestCase):
         self.assertEqual(started.status_code, 202)
         self.assertEqual(started.get_json()["job"]["prompt_id"], "test-prompt")
 
+    def test_scene_generation_settings_api(self):
+        workflow = {
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive"}},
+            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "negative"}},
+        }
+        self.client.post("/api/studio/workflows", json={"name": "wan", "workflow": workflow})
+        details = self.client.get("/api/studio/workflows/wan")
+        self.assertEqual(len(details.get_json()["prompt_candidates"]), 2)
+        saved = self.client.post("/api/studio/scene-generation", json={
+            "workflow_id": "wan", "prompt_node_id": "6", "prompt_input": "text"
+        })
+        self.assertTrue(saved.get_json()["ok"])
+        current = self.client.get("/api/studio/scene-generation")
+        self.assertEqual(current.get_json()["settings"]["prompt_node_id"], "6")
+
     def test_upload_reference_image(self):
         response = self.client.post(
             "/api/studio/upload-image",
