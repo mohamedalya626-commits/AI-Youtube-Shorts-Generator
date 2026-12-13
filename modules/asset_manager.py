@@ -113,9 +113,12 @@ class AssetManager:
         # Named historical subjects are hard anchors, not optional keywords.
         if "mary celeste" in query_lower and "mary celeste" not in searchable:
             return False
-        if "vesuvius" in query_lower and "vesuvius" not in searchable:
+        if "vesuvius" in query_lower and "pompeii" in query_lower:
+            if "vesuvius" not in searchable and "pompeii" not in searchable:
+                return False
+        elif "vesuvius" in query_lower and "vesuvius" not in searchable:
             return False
-        if "pompeii" in query_lower and "pompeii" not in searchable:
+        elif "pompeii" in query_lower and "pompeii" not in searchable:
             return False
 
         nineteenth_century = (
