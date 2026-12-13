@@ -145,7 +145,7 @@ class AssetManager:
             return False
         return len(tokens) >= 2 and len(matched) >= 2 and bool(title_matched)
 
-    def search_image(self, query):
+    def search_image(self, query, exclude_urls=None):
         """Return only a subject-matched Commons image with a usable license."""
         clean_query = self._clean_query(query)
         print(f"   🔎 Searching Wikimedia Commons for exact subject: '{clean_query}'...")
@@ -169,6 +169,7 @@ class AssetManager:
             print(f"      ⚠️ Wikimedia search failed: {error}")
             return None
 
+        excluded = set(exclude_urls or ())
         candidates = []
         for page in pages:
             image_info = (page.get("imageinfo") or [{}])[0]
@@ -181,14 +182,19 @@ class AssetManager:
             if not self._is_relevant_candidate(clean_query, page, metadata):
                 print(f"      🚫 Rejected weak visual match: {page.get('title', 'Untitled file')}")
                 continue
+            page_url = "https://commons.wikimedia.org/wiki/" + quote(
+                page.get("title", "").replace(" ", "_"), safe=":/"
+            )
+            if thumbnail in excluded or page_url in excluded:
+                print(f"      ♻️ Skipped a visual already used in this video: {page.get('title', 'Untitled file')}")
+                continue
             candidates.append({
                 "title": page.get("title", "Untitled file"),
                 "url": thumbnail,
                 "mime": mime,
                 "metadata": metadata,
                 "license": license_name,
-                "page_url": "https://commons.wikimedia.org/wiki/"
-                            + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
+                "page_url": page_url,
                 "_relevance": self._candidate_score(clean_query, page, metadata),
             })
 
@@ -726,6 +732,7 @@ class AssetManager:
         """Build each scene from licensed stock and/or user-controlled AI video."""
         print("🎞️ Building scene clips from licensed Commons media and self-hosted AI video...")
         video_pairs = []
+        used_sources = set()
         prefer_ai = self._prefer_ai_scenes()
         for scene in script_data:
             scene_id = scene["id"]
@@ -749,7 +756,7 @@ class AssetManager:
             for index, query in enumerate(queries):
                 if paths[index]:
                     continue
-                record = self.search_image(query)
+                record = self.search_image(query, exclude_urls=used_sources)
                 records[index] = record
                 if not record:
                     continue
@@ -761,6 +768,7 @@ class AssetManager:
                 if clip_path:
                     self._record_attribution(record)
                     paths[index] = clip_path
+                    used_sources.update({record.get('url', ''), record.get('page_url', '')})
 
             # When stock is missing, generate only those slots with the selected
             # ComfyUI workflow. Existing licensed images are retained.

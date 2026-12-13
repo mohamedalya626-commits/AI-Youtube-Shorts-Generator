@@ -5,6 +5,34 @@ from modules.asset_manager import AssetManager
 
 
 class WikimediaRelevanceTests(unittest.TestCase):
+    def test_search_skips_a_visual_already_used_in_this_video(self):
+        manager = AssetManager(job_id="duplicate-visual-test")
+        first_title = "File:Mary Celeste sailing ship A.jpg"
+        second_title = "File:Mary Celeste sailing ship B.jpg"
+        first_page_url = "https://commons.wikimedia.org/wiki/" + first_title.replace(" ", "_")
+        pages = []
+        for index, title in enumerate((first_title, second_title)):
+            pages.append({
+                "title": title,
+                "imageinfo": [{
+                    "mime": "image/jpeg",
+                    "thumburl": f"https://images.example/{index}.jpg",
+                    "extmetadata": {
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "ImageDescription": {"value": "Mary Celeste historic sailing ship"},
+                    },
+                }],
+            })
+        response = unittest.mock.Mock()
+        response.json.return_value = {"query": {"pages": pages}}
+        manager.session = unittest.mock.Mock()
+        manager.session.get.return_value = response
+
+        selected = manager.search_image(
+            "Mary Celeste sailing ship", exclude_urls={first_page_url}
+        )
+        self.assertEqual(selected["title"], second_title)
+
     def test_exact_subject_match_beats_unrelated_image(self):
         query = "Mary Celeste sailing ship"
         relevant_page = {"title": "File:Mary Celeste ship at sea.jpg"}

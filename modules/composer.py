@@ -22,6 +22,22 @@ class Composer:
             return 0.0
 
     @staticmethod
+    @staticmethod
+    def _normalize_final_audio(audio_stream):
+        """Apply loudness normalization and a true-peak safety limiter before AAC."""
+        target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
+        true_peak = float(os.getenv("AUDIO_TRUE_PEAK", "-1.5"))
+        limiter_level = float(os.getenv("AUDIO_LIMITER_LEVEL", "0.82"))
+        if not 0.1 <= limiter_level <= 1.0:
+            raise ValueError("AUDIO_LIMITER_LEVEL must be between 0.1 and 1.0.")
+        normalized = ffmpeg.filter(
+            audio_stream, "loudnorm", I=target_lufs, TP=true_peak, LRA=11
+        )
+        return ffmpeg.filter(
+            normalized, "alimiter", limit=limiter_level,
+            attack=5, release=50, level=0
+        )
+
     def _resolve_subtitle_font():
         """Choose an Arabic-capable font; Pillow RAQM handles shaping and bidi."""
         configured = os.getenv("SUBTITLE_FONT")
@@ -226,6 +242,7 @@ class Composer:
                 output_path, 
                 vcodec='libx264', 
                 acodec='aac', 
+                ar=48000,
                 pix_fmt='yuv420p',
                 shortest=None
             )
@@ -360,13 +377,8 @@ class Composer:
             )
             print("🎵 Added local background music with voice ducking.")
 
-        # Normalize final narration to a consistent Shorts loudness target.
-        # Single-pass loudnorm is deterministic and prevents quiet speech or clipping.
-        target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
-        true_peak = float(os.getenv("AUDIO_TRUE_PEAK", "-1.5"))
-        a_stream = ffmpeg.filter(
-            a_stream, "loudnorm", I=target_lufs, TP=true_peak, LRA=11
-        )
+        # Normalize final narration, then leave headroom for AAC true-peak overshoot.
+        a_stream = self._normalize_final_audio(a_stream)
 
         try:
             runner = ffmpeg.output(
@@ -375,6 +387,7 @@ class Composer:
                 output_path, 
                 vcodec='libx264',   # Standard H.264 video
                 acodec='aac',       # Standard AAC audio
+                ar=48000,           # Standard delivery sample rate
                 pix_fmt='yuv420p',  # 🔥 FIX 1: Windows compatibility
                 movflags='faststart', # 🔥 FIX 2: Corruption fix
                 preset='medium' 
