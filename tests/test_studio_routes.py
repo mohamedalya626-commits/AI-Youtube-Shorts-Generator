@@ -54,6 +54,20 @@ class StudioRoutesTests(unittest.TestCase):
         started = self.client.post("/api/studio/editor/start")
         self.assertEqual(started.get_json()["url"], "http://127.0.0.1:5573")
 
+    def test_output_proxy_rejects_path_traversal(self):
+        self.client.post("/api/studio/workflows", json={
+            "name": "test-flow", "workflow": {"1": {"class_type": "SaveImage", "inputs": {}}}
+        })
+        self.client.post("/api/studio/jobs", json={"workflow_id": "test-flow"})
+        self.fake_client.status.return_value = {"state": "completed", "completed": True}
+        self.fake_client.outputs.return_value = [{
+            "filename": "secret.png", "subfolder": "../private",
+            "type": "output", "media_type": "image"
+        }]
+        response = self.client.get("/api/studio/jobs/test-prompt/outputs/0")
+        self.assertEqual(response.status_code, 404)
+        self.fake_client.session.get.assert_not_called()
+
     def test_import_latest_render_to_timeline(self):
         response = self.client.post("/api/studio/editor/import-latest")
         self.assertEqual(response.status_code, 201)
