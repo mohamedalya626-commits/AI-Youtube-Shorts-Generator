@@ -78,6 +78,7 @@ class SanitizeScriptTests(unittest.TestCase):
         mary = ContentBrain._offline_script("The Mary Celeste mystery", "ar-TN")
         pompeii = ContentBrain._offline_script("Pompeii and Mount Vesuvius", "ar-TN")
         self.assertTrue(all("Mary Celeste" in scene["visual_1"] for scene in mary))
+        self.assertTrue(all("Mary Celeste" in scene["visual_2"] for scene in mary))
         self.assertTrue(all("Pompeii" in scene["visual_1"] or "Vesuvius" in scene["visual_1"] for scene in pompeii))
 
     def test_offline_script_is_used_and_cached_when_all_models_fail(self):
