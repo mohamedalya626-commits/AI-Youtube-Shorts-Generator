@@ -7,8 +7,8 @@ download — so a short can be produced and saved from a phone.
     python webapp.py --host 0.0.0.0 --port 8000
 
 Set APP_PASSWORD to expose it beyond localhost. Without it the server refuses
-any host but 127.0.0.1: an open instance lets anyone burn your Gemini and
-Pexels quota.
+any host but 127.0.0.1. A public instance can expose private workflows, media,
+and access to your self-hosted GPU workers.
 """
 import argparse
 import json
