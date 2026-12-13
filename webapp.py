@@ -349,6 +349,7 @@ def studio_scene_generation():
             payload.get("workflow_id", ""),
             payload.get("prompt_node_id", ""),
             payload.get("prompt_input", "text"),
+            bool(payload.get("prefer_ai", False)),
         )
     except KeyError:
         return {"ok": False, "error": "Saved workflow not found."}, 404
