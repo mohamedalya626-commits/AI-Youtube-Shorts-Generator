@@ -66,6 +66,18 @@ class ComfyUIClientTests(unittest.TestCase):
         self.assertFalse(health["ok"])
         self.assertIn("offline", health["error"])
 
+    def test_upload_image_returns_comfyui_input_reference(self):
+        self.response({"name": "reference.png", "subfolder": "", "type": "input"})
+        result = self.client.upload_image("../reference.png", b"fake-image-bytes")
+        self.assertEqual(result["name"], "reference.png")
+        args, kwargs = self.session.request.call_args
+        self.assertEqual(args[1], "http://comfy.test:8188/upload/image")
+        self.assertEqual(kwargs["files"]["image"][0], "reference.png")
+
+    def test_upload_image_rejects_unsupported_extension(self):
+        with self.assertRaises(ValueError):
+            self.client.upload_image("payload.exe", b"content")
+
     def test_cancel_deletes_only_requested_queued_job(self):
         self.response({"deleted": ["abc"]})
         self.assertTrue(self.client.cancel("abc"))
