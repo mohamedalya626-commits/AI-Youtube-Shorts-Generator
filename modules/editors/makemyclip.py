@@ -5,6 +5,7 @@ FFmpeg editing surface. It is never downloaded or launched implicitly.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -67,7 +68,7 @@ class MakeMyClipEditor:
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"ok": False, "provider": "makemyclip", "error": str(exc)}
         try:
-            report = __import__("json").loads(result.stdout or "{}")
+            report = json.loads(result.stdout or "{}")
         except ValueError:
             report = {"raw_output": (result.stdout or result.stderr)[-4000:]}
         return {
