@@ -96,6 +96,40 @@ class ComfyUIClient:
             raise ComfyUIError(f"ComfyUI did not return a prompt_id: {detail}")
         return str(prompt_id)
 
+    def upload_image(self, filename: str, content: bytes, overwrite: bool = False) -> Mapping[str, Any]:
+        """Upload an image to ComfyUI's input directory for image-to-video workflows."""
+        from pathlib import PurePath
+
+        safe_name = PurePath(str(filename).replace("\\", "/")).name
+        suffix = PurePath(safe_name).suffix.lower()
+        if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
+            raise ValueError("Only PNG, JPEG and WebP images are supported.")
+        if not isinstance(content, bytes) or not content:
+            raise ValueError("Image content is empty.")
+        if len(content) > 50 * 1024 * 1024:
+            raise ValueError("Image exceeds the 50 MB upload limit.")
+        try:
+            response = self.session.request(
+                "POST",
+                self._url("/upload/image"),
+                files={"image": (safe_name, content)},
+                data={"overwrite": "true" if overwrite else "false"},
+                timeout=max(self.timeout, 120.0),
+            )
+            response.raise_for_status()
+            result = response.json()
+        except requests.RequestException as exc:
+            raise ComfyUIError(f"ComfyUI image upload failed: {exc}") from exc
+        except ValueError as exc:
+            raise ComfyUIError("ComfyUI image upload returned invalid JSON") from exc
+        if not isinstance(result, dict) or not result.get("name"):
+            raise ComfyUIError(f"ComfyUI image upload returned an invalid result: {result}")
+        return {
+            "name": result["name"],
+            "subfolder": result.get("subfolder", ""),
+            "type": result.get("type", "input"),
+        }
+
     def _history_entry(self, job_id: str) -> Mapping[str, Any] | None:
         history = self._request("GET", f"/history/{job_id}")
         if not isinstance(history, dict):
