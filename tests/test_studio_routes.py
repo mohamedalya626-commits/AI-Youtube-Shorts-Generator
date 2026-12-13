@@ -89,6 +89,13 @@ class StudioRoutesTests(unittest.TestCase):
         self.assertEqual(started.status_code, 202)
         self.assertEqual(started.get_json()["job"]["prompt_id"], "test-prompt")
 
+    def test_model_catalogue_endpoint(self):
+        response = self.client.get("/api/studio/models")
+        self.assertEqual(response.status_code, 200)
+        models = response.get_json()["models"]
+        self.assertTrue(any(model["id"] == "wan2.2-ti2v-5b" for model in models))
+        self.assertTrue(any(model["id"] == "qwen2.5-3b" for model in models))
+
     def test_local_llm_health_endpoint(self):
         with patch("webapp.OllamaClient") as client_class:
             client_class.return_value.health.return_value = {
