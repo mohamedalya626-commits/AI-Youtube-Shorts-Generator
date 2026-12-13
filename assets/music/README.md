@@ -2,7 +2,7 @@
 
 Place only music you own or are licensed to use in this folder. Set `BACKGROUND_MUSIC_FILE` in `.env` to the selected track. The renderer loops it to the video duration, fades it in/out, ducks it under narration with sidechain compression, then normalizes the final mix to the configured loudness target.
 
-No music track is bundled by default. This avoids silently shipping copyrighted music or making an unsupported "licensed music included" claim. Keep the track's source, creator, license, and proof of commercial rights alongside it (for example, `ambient-track.license.txt`).
+No music track is bundled by default. This avoids silently shipping copyrighted music or making an unsupported "licensed music included" claim. Keep the track's source, creator, license, and proof of commercial rights alongside it (for example, `ambient-track.mp3.license.txt`).
 
 Defaults:
 - `BACKGROUND_MUSIC_GAIN=0.12` (low background level before ducking)
