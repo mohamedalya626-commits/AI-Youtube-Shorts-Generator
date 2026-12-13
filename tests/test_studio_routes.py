@@ -1,0 +1,62 @@
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+import webapp
+from modules.studio_service import StudioService
+
+
+class StudioRoutesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.fake_client = Mock()
+        self.fake_client.health.return_value = {"ok": True, "provider": "comfyui"}
+        self.fake_client.submit.return_value = "test-prompt"
+        self.fake_client.status.return_value = {"state": "queued", "completed": False}
+        self.fake_client.outputs.return_value = []
+        self.fake_client.cancel.return_value = True
+        self.old_studio = webapp.studio
+        webapp.studio = StudioService(self.tmp.name, client=self.fake_client)
+        webapp.app.config.update(TESTING=True)
+        self.client = webapp.app.test_client()
+
+    def tearDown(self):
+        webapp.studio = self.old_studio
+        self.tmp.cleanup()
+
+    def test_studio_page_loads(self):
+        response = self.client.get("/studio")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"AI Video Studio", response.data)
+
+    def test_health_endpoint(self):
+        response = self.client.get("/api/studio/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["ok"])
+
+    def test_workflow_save_and_job_submit(self):
+        workflow = {"1": {"class_type": "SaveImage", "inputs": {}}}
+        saved = self.client.post("/api/studio/workflows", json={
+            "name": "test-flow", "workflow": workflow
+        })
+        self.assertEqual(saved.status_code, 201)
+        started = self.client.post("/api/studio/jobs", json={"workflow_id": "test-flow"})
+        self.assertEqual(started.status_code, 202)
+        self.assertEqual(started.get_json()["job"]["prompt_id"], "test-prompt")
+
+    def test_submit_requires_saved_workflow(self):
+        response = self.client.post("/api/studio/jobs", json={"workflow_id": "missing"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_job_status_endpoint(self):
+        self.client.post("/api/studio/workflows", json={
+            "name": "test-flow", "workflow": {"1": {"class_type": "SaveImage", "inputs": {}}}
+        })
+        self.client.post("/api/studio/jobs", json={"workflow_id": "test-flow"})
+        response = self.client.get("/api/studio/jobs/test-prompt")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["state"], "queued")
+
+
+if __name__ == "__main__":
+    unittest.main()
