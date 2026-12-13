@@ -12,7 +12,7 @@ Pexels quota.
 """
 import argparse
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import secrets
 import subprocess
 import sys
@@ -438,15 +438,23 @@ def studio_output(prompt_id, output_index):
     filename = item.get("filename", "")
     if not filename or os.path.basename(filename) != filename:
         abort(404)
+    subfolder = str(item.get("subfolder", "")).replace("\\\\", "/")
+    subfolder_parts = PurePosixPath(subfolder).parts
+    if subfolder.startswith("/") or any(part in ("..", ".") for part in subfolder_parts):
+        abort(404)
+    output_type = str(item.get("type", "output"))
+    if output_type not in {"output", "temp"}:
+        abort(404)
+    if item.get("media_type") not in {"video", "image", "audio"}:
+        abort(404)
 
-    base_url = studio.client.base_url
     try:
         remote = studio.client.session.get(
             studio.client._url("/view"),
             params={
                 "filename": filename,
-                "subfolder": item.get("subfolder", ""),
-                "type": item.get("type", "output"),
+                "subfolder": subfolder,
+                "type": output_type,
             },
             timeout=(10, 120),
             stream=True,
@@ -456,7 +464,12 @@ def studio_output(prompt_id, output_index):
         return {"ok": False, "error": "Could not retrieve the ComfyUI output."}, 502
 
     content_length = remote.headers.get("Content-Length")
-    if content_length and int(content_length) > 1024 * 1024 * 1024:
+    try:
+        declared_size = int(content_length) if content_length else None
+    except (TypeError, ValueError):
+        remote.close()
+        return {"ok": False, "error": "ComfyUI returned an invalid output size."}, 502
+    if declared_size is not None and declared_size > 1024 * 1024 * 1024:
         remote.close()
         return {"ok": False, "error": "Output exceeds the 1 GB preview limit."}, 413
 
@@ -474,7 +487,10 @@ def studio_output(prompt_id, output_index):
             remote.close()
 
     mime = remote.headers.get("Content-Type", "application/octet-stream")
-    return Response(stream_with_context(generate()), mimetype=mime)
+    if not (mime.startswith("video/") or mime.startswith("image/") or mime.startswith("audio/")):
+        mime = "application/octet-stream"
+    headers = {"Content-Length": str(declared_size)} if declared_size is not None else {}
+    return Response(stream_with_context(generate()), mimetype=mime, headers=headers)
 
 
 @app.route("/videos/<path:name>")
