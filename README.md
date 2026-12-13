@@ -324,6 +324,7 @@ See [ComfyUI setup](docs/COMFYUI_PROVIDER.md), [model catalogue and licensing](d
 - A full visual node-graph editor, multi-user account system, shared object storage, automatic shot planning and production-grade queue orchestration are still future phases.
 - The first model candidate is Wan2.2 TI2V 5B; check its license and all dependency licenses before commercial deployment.
 - Optional locally licensed music can be mixed with automatic voice ducking and final loudness normalization. No copyrighted music is bundled.
+- Optional offline Piper TTS can provide a same-language fallback; the documented Arabic Kareem voice is Jordanian, not Tunisian dialect. See [Piper setup](docs/PIPER_TTS.md).
 - Do not expose the ComfyUI server or MakeMyClip editor directly to the public internet.
 
 ---
