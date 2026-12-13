@@ -37,10 +37,52 @@ class AudioEngine:
             for value in decoded
         )
 
+    def _generate_piper_audio(self, text, wav_path, language):
+        """Use a configured Piper ONNX voice only when its language matches."""
+        piper = shutil.which("piper")
+        model = os.getenv("PIPER_MODEL", "").strip()
+        config = os.getenv("PIPER_CONFIG", "").strip()
+        declared_language = os.getenv("PIPER_LANGUAGE", "").strip().lower().replace("_", "-")
+        if not piper or not model or not os.path.isfile(model):
+            return None
+
+        if declared_language:
+            if not (declared_language == language or declared_language.startswith(language + "-")):
+                print(f"      ⚠️ Piper voice language '{declared_language}' does not match '{language}'.")
+                return None
+        else:
+            model_name = os.path.basename(model).lower()
+            expected_prefixes = {"ar": ("ar_", "arabic"), "en": ("en_", "english"),
+                                 "pt": ("pt_", "portuguese")}
+            if not any(model_name.startswith(prefix) or prefix in model_name
+                       for prefix in expected_prefixes.get(language, ())):
+                print("      ⚠️ Set PIPER_LANGUAGE explicitly; refusing an unverified Piper voice.")
+                return None
+
+        command = [piper, "--model", model]
+        if config and os.path.isfile(config):
+            command.extend(["--config", config])
+        command.extend(["--output_file", wav_path])
+        try:
+            subprocess.run(
+                command, input=text, text=True, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180,
+            )
+            if os.path.isfile(wav_path) and os.path.getsize(wav_path) > 1000:
+                print(f"      🛟 Local Piper {language} speech generated: {wav_path}")
+                return wav_path
+        except Exception as error:
+            print(f"      ⚠️ Piper {language} voice unavailable: {error}")
+        return None
+
     def _generate_local_audio(self, text, output_path):
         """Use a local voice only when it actually supports the requested language."""
         language = self._language_code(self.voice)
         wav_path = os.path.splitext(output_path)[0] + ".wav"
+
+        piper_audio = self._generate_piper_audio(text, wav_path, language)
+        if piper_audio:
+            return piper_audio
 
         espeak = shutil.which("espeak-ng") or shutil.which("espeak")
         if espeak:
