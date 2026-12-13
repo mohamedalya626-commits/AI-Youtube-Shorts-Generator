@@ -17,10 +17,17 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install FFmpeg and fonts
+      - name: Install FFmpeg and Arabic fonts
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core espeak-ng
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra espeak-ng
+          sudo fc-cache -f
+          ARABIC_FONT="$(fc-match -f '%{file}' 'Noto Naskh Arabic')"
+          test -f "$ARABIC_FONT"
+          echo "SUBTITLE_FONT=$ARABIC_FONT" >> "$GITHUB_ENV"
+          echo "Verified Arabic font: $ARABIC_FONT"
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -62,5 +69,5 @@ jobs:
           path: |
             assets/final/test-*.mp4
             assets/final/attributions/*.txt
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
