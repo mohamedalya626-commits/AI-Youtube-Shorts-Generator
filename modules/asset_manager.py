@@ -417,7 +417,7 @@ class AssetManager:
                 draw.ellipse((x-115*scale, y-110*scale, x+115*scale, y+150*scale), fill=(215, 203, 177), outline=(120, 106, 84), width=8)
                 draw.line((x-60*scale, y+100*scale, x-150*scale, y+260*scale), fill=(215, 203, 177), width=32)
 
-        elif any(word in query for word in ("fresco", "mosaic", "painting", "wall art")):
+        elif any(word in query for word in ("fresco", "mosaic", "wall art")):
             # Roman fresco-inspired framed wall panel.
             draw.rectangle((60, 250, 1020, 1680), fill=(151, 53, 43), outline=(210, 173, 125), width=28)
             draw.rectangle((130, 330, 950, 1600), outline=(235, 207, 151), width=18)
