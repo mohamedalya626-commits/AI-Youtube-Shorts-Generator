@@ -200,11 +200,11 @@ class ContentBrain:
                 ("Mount Vesuvius eruption 79 AD Pompeii painting", "ancient Roman Pompeii city ruins"),
                 ("Pompeii ancient Roman forum ruins 79 AD", "Pompeii basilica Roman columns"),
                 ("Mount Vesuvius 79 AD eruption ash cloud", "ancient Pompeii Roman city ash"),
-                ("Pompeii pyroclastic surge 79 AD illustration", "ancient Roman street volcanic ash"),
+                ("Pompeii pyroclastic surge 79 AD illustration", "Pompeii ancient Roman street volcanic ash"),
                 ("Pompeii volcanic ash layers 79 AD", "Pompeii ancient Roman thermopolium counter"),
                 ("Pompeii 18th century archaeological excavation", "House of the Vettii Pompeii Roman fresco"),
-                ("Pompeii plaster casts victims 79 AD", "Giuseppe Fiorelli plaster cast technique"),
-                ("Pompeii aerial archaeological ruins Mount Vesuvius", "ancient Roman mosaic Pompeii"),
+                ("Pompeii plaster casts victims 79 AD", "Pompeii Giuseppe Fiorelli plaster cast technique"),
+                ("Pompeii aerial archaeological ruins Mount Vesuvius", "Pompeii ancient Roman mosaic"),
             ]
         else:
             topic_term = re.sub(r"[^a-zA-Z0-9 -]", " ", topic).strip()[:48]
