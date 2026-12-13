@@ -127,7 +127,10 @@ class Job:
 
 job = Job()
 studio = StudioService(os.getenv("STUDIO_DATA_DIR", os.path.join(PROJECT_ROOT, "data", "studio")))
-editor = MakeMyClipEditor(os.getenv("MAKEMYCLIP_WORKSPACE", os.path.join(PROJECT_ROOT, "data", "studio", "editor-workspace")))
+editor = MakeMyClipEditor(
+    os.getenv("MAKEMYCLIP_WORKSPACE", os.path.join(PROJECT_ROOT, "data", "studio", "editor-workspace")),
+    import_root=os.getenv("MAKEMYCLIP_IMPORT_ROOT", os.path.join(PROJECT_ROOT, "assets", "final")),
+)
 
 
 def password_required(view):
