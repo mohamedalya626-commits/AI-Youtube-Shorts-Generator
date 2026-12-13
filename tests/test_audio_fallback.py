@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import tempfile
@@ -10,6 +11,26 @@ from modules.audio import AudioEngine
 
 
 class AudioFallbackTests(unittest.TestCase):
+    def test_local_tts_mode_skips_edge_tts(self):
+        engine = AudioEngine(voice="ar-SA-ZariyahNeural", job_id="local-tts-test")
+        with patch.dict(os.environ, {"TTS_PROVIDER": "local"}), \
+             patch.object(engine, "_generate_local_audio", return_value="/tmp/local.wav") as local, \
+             patch("modules.audio.edge_tts.Communicate") as edge:
+            result = asyncio.run(engine.generate_audio("مرحبا", "voice.mp3"))
+        self.assertEqual(result, "/tmp/local.wav")
+        local.assert_called_once()
+        edge.assert_not_called()
+
+    def test_piper_mode_skips_edge_tts(self):
+        engine = AudioEngine(voice="ar-SA-ZariyahNeural", job_id="piper-only-test")
+        with patch.dict(os.environ, {"TTS_PROVIDER": "piper"}), \
+             patch.object(engine, "_generate_piper_audio", return_value="/tmp/piper.wav") as piper, \
+             patch("modules.audio.edge_tts.Communicate") as edge:
+            result = asyncio.run(engine.generate_audio("مرحبا", "voice.mp3"))
+        self.assertEqual(result, "/tmp/piper.wav")
+        piper.assert_called_once()
+        edge.assert_not_called()
+
     def test_arabic_voice_is_not_confused_with_english_voice(self):
         engine = AudioEngine(voice="ar-SA-ZariyahNeural", job_id="audio-language-test")
         english = SimpleNamespace(languages=[b"\x05en-us"])
