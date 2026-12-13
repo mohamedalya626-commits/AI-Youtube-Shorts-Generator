@@ -47,6 +47,7 @@
   <div class="health"><span class="dot" id="editorDot"></span><span id="editorText">Checking editor installation…</span></div>
   <div class="button-row">
     <button class="secondary" id="editorDoctor">Run setup check</button>
+    <button class="secondary" id="editorImport">Import latest Shorts render</button>
     <button id="editorStart">Open timeline editor</button>
   </div>
   <p class="muted" id="editorInfo"></p>
@@ -116,6 +117,15 @@ async function editorDoctor() {
     escText($('editorText'), data.ok ? 'Editor setup check passed' : 'Editor setup needs attention');
   } catch (e) { escText($('editorInfo'), e.message); }
   finally { $('editorDoctor').disabled = false; }
+}
+
+async function editorImport() {
+  $('editorImport').disabled=true;
+  try {
+    const data=await api('/api/studio/editor/import-latest',{method:'POST'});
+    escText($('editorInfo'),'Imported '+data.count+' video into a new MakeMyClip project. Workspace: '+data.workspace);
+  } catch(e) { escText($('editorInfo'),e.message); }
+  finally { $('editorImport').disabled=false; }
 }
 
 async function editorStart() {
@@ -309,6 +319,7 @@ async function jobs() {
 $('checkHealth').addEventListener('click', health);
 $('editorDoctor').addEventListener('click', editorDoctor);
 $('editorStart').addEventListener('click', editorStart);
+$('editorImport').addEventListener('click', editorImport);
 $('saveWorkflow').addEventListener('click', saveWorkflow);
 $('workflowSelect').addEventListener('change', () => workflowDetails().catch(e => $('sceneGenerationError').textContent=e.message));
 $('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
