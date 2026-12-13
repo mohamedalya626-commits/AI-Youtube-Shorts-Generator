@@ -48,6 +48,21 @@ class WikimediaRelevanceTests(unittest.TestCase):
         metadata = {"ImageDescription": {"value": "Portrait in Italy"}}
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
+    def test_modern_submarine_is_rejected_for_1872_sailing_ship(self):
+        query = "Mary Celeste 1872 19th century sailing ship cabin"
+        page = {"title": "File:USS Cod Captain's Cabin.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Interior of a World War II submarine cabin"},
+            "Categories": {"value": "USS Cod submarine ship interiors"},
+        }
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_wrong_named_volcano_is_rejected(self):
+        query = "Mount Vesuvius eruption 79 AD Pompeii"
+        page = {"title": "File:Mount Etna volcano crater.jpg"}
+        metadata = {"ImageDescription": {"value": "Mount Etna volcanic crater in Sicily"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
     def test_generic_mood_terms_do_not_validate_a_portrait(self):
         query = "mysterious dramatic cinematic scene"
         page = {"title": "File:Portrait of a man.jpg"}
