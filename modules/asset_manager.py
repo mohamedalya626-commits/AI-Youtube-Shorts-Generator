@@ -393,9 +393,7 @@ class AssetManager:
                 draw.line((90, y, 990, y + (i % 2) * 25),
                           fill=(65 + i * 5, 94 + i * 4, 119 + i * 3), width=5)
 
-        # A small scene index marker makes the card feel intentional without
-        # duplicating the spoken subtitle across the entire background.
-        draw.rounded_rectangle((72, 90, 240, 150), radius=18, fill=(0, 0, 0))
+        # Keep the artwork clean; spoken captions are rendered separately.
         image.save(output_path, format="PNG", optimize=True)
         return output_path
 
