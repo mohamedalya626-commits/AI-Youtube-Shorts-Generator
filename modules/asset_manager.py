@@ -10,6 +10,7 @@ import os
 import random
 import re
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import ffmpeg
@@ -46,10 +47,14 @@ class AssetManager:
         self.attribution_path = os.path.join(
             self.attribution_dir, f"{self.job_id}.txt"
         )
+        self.provenance_path = os.path.join(
+            self.attribution_dir, f"{self.job_id}.generation.json"
+        )
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": self.USER_AGENT})
         self.comfyui = ComfyUIClient()
         self._attributions = []
+        self._generation_provenance = []
 
     @staticmethod
     def _clean_query(query):
@@ -451,7 +456,8 @@ class AssetManager:
             or "text"
         )
         prefer_ai = str(scene_settings.get("prefer_ai", False)).lower() in {"1", "true", "yes"}
-        return workflow, node_id, input_name, prefer_ai
+        workflow_label = workflow_id or os.path.basename(workflow_file)
+        return workflow, node_id, input_name, prefer_ai, workflow_label
 
     def _prefer_ai_scenes(self):
         override = os.getenv("COMFYUI_PREFER_AI_SCENES")
@@ -472,7 +478,7 @@ class AssetManager:
             configured = self._load_scene_video_workflow()
             if configured is None:
                 return None
-            workflow, node_id, input_name, _prefer_ai = configured
+            workflow, node_id, input_name, _prefer_ai, workflow_label = configured
             if not node_id or node_id not in workflow:
                 raise ValueError(
                     "Select a positive prompt node in AI Video Studio before enabling scene generation."
@@ -527,6 +533,16 @@ class AssetManager:
             if not os.path.isfile(result) or os.path.getsize(result) == 0:
                 raise ComfyUIError("Downloaded ComfyUI scene is empty.")
             print(f"      🎥 Generated scene with self-hosted ComfyUI: {os.path.basename(result)}")
+            self._generation_provenance.append({
+                "provider": "ComfyUI",
+                "workflow": workflow_label,
+                "model_label": os.getenv("COMFYUI_SCENE_MODEL", "model defined by workflow"),
+                "prompt": prompt,
+                "output_file": os.path.basename(result),
+                "resolution": {"width": width, "height": height},
+                "frames": frames,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            })
             return result
         except Exception as error:
             print(f"      ⚠️ ComfyUI scene generation unavailable: {error}")
@@ -556,6 +572,18 @@ class AssetManager:
                 "when publishing or redistributing the video.\n\n"
             )
             output.write("\n".join(self._attributions))
+
+    def _save_generation_provenance(self):
+        if not self._generation_provenance:
+            return
+        payload = {
+            "job_id": self.job_id,
+            "provider": "self-hosted",
+            "generated_assets": self._generation_provenance,
+        }
+        with open(self.provenance_path, "w", encoding="utf-8") as output:
+            json.dump(payload, output, ensure_ascii=False, indent=2)
+        print(f"🧾 AI generation provenance saved to: {self.provenance_path}")
 
     def get_videos(self, script_data):
         """Build each scene from licensed stock and/or user-controlled AI video."""
@@ -656,6 +684,7 @@ class AssetManager:
                 print(f"   ❌ Scene {scene_id}: all visual sources failed.")
 
         self._save_attributions()
+        self._save_generation_provenance()
         if self._attributions:
             print(f"🧾 Media credits saved to: {self.attribution_path}")
         return video_pairs
