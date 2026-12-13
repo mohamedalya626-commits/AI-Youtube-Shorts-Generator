@@ -70,11 +70,12 @@ class StudioRoutesTests(unittest.TestCase):
         details = self.client.get("/api/studio/workflows/wan")
         self.assertEqual(len(details.get_json()["prompt_candidates"]), 2)
         saved = self.client.post("/api/studio/scene-generation", json={
-            "workflow_id": "wan", "prompt_node_id": "6", "prompt_input": "text"
+            "workflow_id": "wan", "prompt_node_id": "6", "prompt_input": "text", "prefer_ai": True
         })
         self.assertTrue(saved.get_json()["ok"])
         current = self.client.get("/api/studio/scene-generation")
         self.assertEqual(current.get_json()["settings"]["prompt_node_id"], "6")
+        self.assertTrue(current.get_json()["settings"]["prefer_ai"])
 
     def test_upload_reference_image(self):
         response = self.client.post(
