@@ -323,6 +323,7 @@ See [ComfyUI setup](docs/COMFYUI_PROVIDER.md), [model catalogue and licensing](d
 - Model files and ComfyUI custom nodes are installed separately on the GPU worker; the app does not silently download tens of gigabytes of weights.
 - A full visual node-graph editor, multi-user account system, shared object storage, automatic shot planning and production-grade queue orchestration are still future phases.
 - The first model candidate is Wan2.2 TI2V 5B; check its license and all dependency licenses before commercial deployment.
+- Optional locally licensed music can be mixed with automatic voice ducking and final loudness normalization. No copyrighted music is bundled.
 - Do not expose the ComfyUI server or MakeMyClip editor directly to the public internet.
 
 ---
