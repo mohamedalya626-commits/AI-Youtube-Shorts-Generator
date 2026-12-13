@@ -308,6 +308,25 @@ def studio_workflows():
     return {"ok": True, "workflow": saved}, 201
 
 
+
+@app.route("/api/studio/upload-image", methods=["POST"])
+@password_required
+def studio_upload_image():
+    uploaded = request.files.get("image")
+    if uploaded is None or not uploaded.filename:
+        return {"ok": False, "error": "Choose an image file first."}, 400
+    try:
+        content = uploaded.stream.read(50 * 1024 * 1024 + 1)
+        if len(content) > 50 * 1024 * 1024:
+            return {"ok": False, "error": "Image exceeds the 50 MB upload limit."}, 413
+        result = studio.client.upload_image(uploaded.filename, content)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    except Exception as exc:
+        return {"ok": False, "error": f"ComfyUI image upload failed: {exc}"}, 502
+    return {"ok": True, "image": result}, 201
+
+
 @app.route("/api/studio/jobs", methods=["GET", "POST"])
 @password_required
 def studio_jobs():
