@@ -26,6 +26,7 @@ from flask import (Flask, Response, abort, redirect, render_template, request,
 
 from modules.studio_service import StudioService, StudioValidationError
 from modules.editors import MakeMyClipEditor
+from modules.providers.ollama import OllamaClient
 
 load_dotenv()
 
@@ -308,6 +309,12 @@ def studio_editor_start():
     if not result.get("ok"):
         return result, 400
     return result
+
+
+@app.route("/api/studio/llm/health")
+@password_required
+def studio_llm_health():
+    return OllamaClient().health()
 
 
 @app.route("/api/studio/health")
