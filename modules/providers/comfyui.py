@@ -63,6 +63,18 @@ class ComfyUIClient:
             "model_limits": "Defined by the selected workflow and installed models.",
         }
 
+    def estimate(self, request: Mapping[str, Any]) -> Mapping[str, Any]:
+        """Return honest estimates without inventing GPU time or cloud charges."""
+        return {
+            "provider": "comfyui",
+            "execution": "self-hosted",
+            "external_generation_cost": 0,
+            "estimated_duration_seconds": None,
+            "gpu_memory_requirement": "workflow/model-specific",
+            "storage_requirement": "depends on output resolution, frames and codec",
+            "note": "No vendor credits are charged; GPU time, storage and electricity are still real costs.",
+        }
+
     def health(self) -> Mapping[str, Any]:
         try:
             stats = self._request("GET", "/system_stats")
