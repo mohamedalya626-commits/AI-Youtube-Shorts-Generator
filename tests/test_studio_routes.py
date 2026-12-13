@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,14 @@ class StudioRoutesTests(unittest.TestCase):
         final_dir = Path(self.tmp.name) / "assets" / "final"
         final_dir.mkdir(parents=True)
         (final_dir / "latest.mp4").write_bytes(b"video")
+        model_dir = Path(self.tmp.name) / "models"
+        model_dir.mkdir()
+        (model_dir / "catalog.json").write_text(json.dumps({
+            "models": [
+                {"id": "wan2.2-ti2v-5b", "name": "Wan"},
+                {"id": "qwen2.5-3b", "name": "Qwen"}
+            ]
+        }), encoding="utf-8")
         self.fake_editor = Mock()
         self.fake_editor.health.return_value = {"ok": True, "installed": True}
         self.fake_editor.doctor.return_value = {"ok": True, "report": {"ffmpeg": True}}
