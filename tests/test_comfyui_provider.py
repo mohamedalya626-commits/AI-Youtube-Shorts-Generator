@@ -20,6 +20,12 @@ class ComfyUIClientTests(unittest.TestCase):
         self.session.request.return_value = response
         return response
 
+    def test_estimate_does_not_claim_infinite_or_free_compute(self):
+        estimate = self.client.estimate({"workflow": {}})
+        self.assertEqual(estimate["external_generation_cost"], 0)
+        self.assertIsNone(estimate["estimated_duration_seconds"])
+        self.assertIn("GPU time", estimate["note"])
+
     def test_submit_sends_workflow_and_returns_prompt_id(self):
         self.response({"prompt_id": "abc-123", "number": 4})
         prompt_id = self.client.submit({"workflow": {"1": {"class_type": "SaveImage"}}})
