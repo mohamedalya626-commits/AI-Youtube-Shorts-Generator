@@ -57,6 +57,18 @@ class WikimediaRelevanceTests(unittest.TestCase):
         }
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
+    def test_generic_ocean_sunset_is_rejected_for_mary_celeste(self):
+        query = "Mary Celeste Atlantic Ocean 1872 19th century sailing ship"
+        page = {"title": "File:Sunset over a calm tropical ocean.jpg"}
+        metadata = {"ImageDescription": {"value": "Beautiful calm ocean at sunset"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_vesuvius_painting_is_valid_for_pompeii_eruption_scene(self):
+        query = "Mount Vesuvius eruption 79 AD Pompeii painting"
+        page = {"title": "File:Joseph Wright Vesuvius in eruption.jpg"}
+        metadata = {"ImageDescription": {"value": "Mount Vesuvius erupting near Naples"}}
+        self.assertTrue(AssetManager._is_relevant_candidate(query, page, metadata))
+
     def test_wrong_named_volcano_is_rejected(self):
         query = "Mount Vesuvius eruption 79 AD Pompeii"
         page = {"title": "File:Mount Etna volcano crater.jpg"}
