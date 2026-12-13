@@ -385,8 +385,20 @@ class AssetManager:
         )
 
     def _load_scene_video_workflow(self):
-        """Load a user-approved ComfyUI API workflow saved through the Studio."""
-        workflow_id = os.getenv("COMFYUI_SCENE_WORKFLOW_ID", "").strip()
+        """Load the selected scene workflow and prompt-node settings from Studio or env."""
+        studio_dir = os.getenv("STUDIO_DATA_DIR", os.path.join("data", "studio"))
+        settings = {}
+        try:
+            with open(os.path.join(studio_dir, "settings.json"), "r", encoding="utf-8") as handle:
+                settings = json.load(handle)
+        except (OSError, ValueError):
+            settings = {}
+        scene_settings = settings.get("scene_generation", {}) if isinstance(settings, dict) else {}
+
+        workflow_id = (
+            os.getenv("COMFYUI_SCENE_WORKFLOW_ID", "").strip()
+            or str(scene_settings.get("workflow_id", "")).strip()
+        )
         workflow_file = os.getenv("COMFYUI_SCENE_WORKFLOW_FILE", "").strip()
         if not workflow_id and not workflow_file:
             return None
@@ -396,7 +408,6 @@ class AssetManager:
             slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", workflow_id).strip("-_").lower()
             if not slug or len(slug) > 64:
                 raise ValueError("COMFYUI_SCENE_WORKFLOW_ID is invalid.")
-            studio_dir = os.getenv("STUDIO_DATA_DIR", os.path.join("data", "studio"))
             path = os.path.join(studio_dir, "workflows", slug + ".json")
         else:
             path = workflow_file
@@ -405,24 +416,34 @@ class AssetManager:
             workflow = json.load(handle)
         if not isinstance(workflow, dict) or not workflow:
             raise ValueError("ComfyUI scene workflow must be a non-empty API-format object.")
-        return workflow
+
+        node_id = (
+            os.getenv("COMFYUI_SCENE_PROMPT_NODE_ID", "").strip()
+            or str(scene_settings.get("prompt_node_id", "")).strip()
+        )
+        input_name = (
+            os.getenv("COMFYUI_SCENE_PROMPT_INPUT", "").strip()
+            or str(scene_settings.get("prompt_input", "text")).strip()
+            or "text"
+        )
+        return workflow, node_id, input_name
 
     def render_comfy_scene_clip(self, query, filename, duration=5, variant=0):
         """Generate one short scene through the user's own ComfyUI/Wan workflow."""
         try:
-            workflow = self._load_scene_video_workflow()
-            if workflow is None:
+            configured = self._load_scene_video_workflow()
+            if configured is None:
                 return None
-
-            node_id = os.getenv("COMFYUI_SCENE_PROMPT_NODE_ID", "").strip()
-            input_name = os.getenv("COMFYUI_SCENE_PROMPT_INPUT", "text").strip() or "text"
+            workflow, node_id, input_name = configured
             if not node_id or node_id not in workflow:
                 raise ValueError(
-                    "Set COMFYUI_SCENE_PROMPT_NODE_ID to the positive prompt node in the saved API workflow."
+                    "Select a positive prompt node in AI Video Studio before enabling scene generation."
                 )
             node = workflow[node_id]
             if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
                 raise ValueError("Configured ComfyUI prompt node has no inputs object.")
+            if input_name not in node["inputs"]:
+                raise ValueError(f"Prompt input {input_name!r} is not present on the selected node.")
 
             prompt = (
                 f"{query}. Cinematic documentary footage, historically accurate details, "
