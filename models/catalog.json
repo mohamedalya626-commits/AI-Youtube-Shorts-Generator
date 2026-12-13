@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-13",
+  "models": [
+    {
+      "id": "wan2.2-ti2v-5b",
+      "name": "Wan 2.2 TI2V 5B",
+      "provider": "ComfyUI",
+      "capabilities": ["text-to-video", "image-to-video"],
+      "family": "video-diffusion",
+      "resolution_profile": "1280x704 workflow default (approximately 720p)",
+      "workflow_frames_default": 121,
+      "workflow_fps_default": 24,
+      "vram_guidance": "Official ComfyUI documentation says the 5B workflow can fit 8 GB VRAM with native offloading. Actual speed and memory use depend on GPU, system RAM, precision, resolution and other loaded models.",
+      "disk_requirements": [
+        {
+          "file": "wan2.2_ti2v_5B_fp16.safetensors",
+          "folder": "ComfyUI/models/diffusion_models",
+          "approx_size_gb": 9.31,
+          "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors"
+        },
+        {
+          "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder": "ComfyUI/models/text_encoders",
+          "approx_size_gb": 6.27,
+          "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        },
+        {
+          "file": "wan2.2_vae.safetensors",
+          "folder": "ComfyUI/models/vae",
+          "approx_size_gb": 1.31,
+          "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors"
+        }
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B",
+      "source_url": "https://docs.comfy.org/tutorials/video/wan/wan2_2",
+      "workflow_template_url": "https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/video_wan2_2_5B_ti2v.json",
+      "commercial_use": "Model repository lists Apache-2.0. Verify the exact downloaded checkpoint, text encoder, VAE, custom nodes and input/output rights before a commercial deployment.",
+      "status": "recommended-first-integration"
+    },
+    {
+      "id": "ltx-2x",
+      "name": "LTX-2.x",
+      "provider": "ComfyUI",
+      "capabilities": ["text-to-video", "image-to-video", "audio-video"],
+      "license": "LTX-2.x Community License for model weights; inference code is separately Apache-2.0",
+      "commercial_use": "Not approved as the default commercial backend. Review the current model-weight license and entity revenue threshold before enabling.",
+      "status": "experimental-license-review-required",
+      "source_url": "https://github.com/Lightricks/LTX-2"
+    }
+  ]
+}
