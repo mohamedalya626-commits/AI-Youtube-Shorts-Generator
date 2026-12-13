@@ -35,6 +35,14 @@
 </div>
 
 <div class="card">
+  <h2 style="font-size:1rem">Local scriptwriter (Ollama)</h2>
+  <p class="muted">Optional local LLM for scripts and YouTube metadata. Set LLM_PROVIDER=ollama and pull a model such as qwen2.5:3b to avoid remote Gemini request quotas.</p>
+  <div class="health"><span class="dot" id="llmDot"></span><span id="llmText">Checking local model server…</span></div>
+  <p class="muted" id="llmInfo"></p>
+  <button class="ghost" id="checkLlm">Check Ollama</button>
+</div>
+
+<div class="card">
   <h2 style="font-size:1rem">Recommended first model: Wan 2.2 TI2V 5B</h2>
   <p class="muted">Native ComfyUI template for text-to-video and image-to-video. Official ComfyUI guidance says it can fit 8 GB GPU VRAM with native offloading; actual speed and stability depend on the GPU and system RAM. The three model files need about 16.9 GB of disk space.</p>
   <p><a style="color:var(--accent)" href="https://docs.comfy.org/tutorials/video/wan/wan2_2" target="_blank" rel="noopener noreferrer">Official setup guide</a> · <a style="color:var(--accent)" href="https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/video_wan2_2_5B_ti2v.json" target="_blank" rel="noopener noreferrer">Download workflow template</a></p>
@@ -98,6 +106,15 @@ const api = async (url, options={}) => {
   return data;
 };
 const escText = (el, value) => { el.textContent = value == null ? '' : String(value); };
+
+async function llmHealth() {
+  try {
+    const data=await api('/api/studio/llm/health');
+    $('llmDot').className='dot '+(data.ok && data.model_available ? 'ok' : 'bad');
+    escText($('llmText'), data.ok ? (data.model_available ? 'Ollama model ready' : 'Ollama server online; selected model not pulled') : 'Ollama unavailable');
+    escText($('llmInfo'), data.ok ? 'Selected: '+data.model+' · Installed: '+(data.installed_models || []).join(', ') : (data.error || ''));
+  } catch(e) { $('llmDot').className='dot bad'; escText($('llmText'),e.message); }
+}
 
 async function editorHealth() {
   try {
@@ -317,6 +334,7 @@ async function jobs() {
 }
 
 $('checkHealth').addEventListener('click', health);
+$('checkLlm').addEventListener('click', llmHealth);
 $('editorDoctor').addEventListener('click', editorDoctor);
 $('editorStart').addEventListener('click', editorStart);
 $('editorImport').addEventListener('click', editorImport);
@@ -325,7 +343,7 @@ $('workflowSelect').addEventListener('change', () => workflowDetails().catch(e =
 $('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
 $('uploadImage').addEventListener('click', uploadImage);
 $('runWorkflow').addEventListener('click', runWorkflow);
-health(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
+health(); llmHealth(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
 setInterval(() => { health(); jobs(); }, 6000);
 </script>
 {% endblock %}
