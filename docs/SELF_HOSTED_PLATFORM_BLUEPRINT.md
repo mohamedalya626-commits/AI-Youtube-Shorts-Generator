@@ -29,7 +29,7 @@ Keep the existing Python pipeline working while introducing replaceable services
 4. **Generation engine** — ComfyUI as the first-class visual workflow runtime, connected through its HTTP/WebSocket API. Store versioned workflow JSON templates in this repository. A provider adapter interface must allow other self-hosted engines without coupling the product to one vendor.
 5. **Model registry** — declare each model's capabilities, required inputs, VRAM profile, resolution/duration limits, language support, license, commercial-use restrictions and tested version. Never label a model "commercial-safe" without checking its actual weight license.
 6. **Media services** — FFmpeg for deterministic render/encode; Whisper/whisper.cpp for transcription and word timing; Arabic-aware shaping and fonts for captions; swappable TTS and music providers.
-7. **Editor** — project timeline with tracks for video, voice, music, ambience, captions and graphics; clip trim/split/reorder, transitions, crop/reframe, keyframes, audio ducking, undo/redo and deterministic export. Evaluate MakeMyClip Editor as an MIT-licensed local editing subsystem/MCP integration, but audit its FFmpeg build licensing and test its API before adopting it.
+7. **Editor** — project timeline with tracks for video, voice, optional licensed local music, ambience, captions and graphics; clip trim/split/reorder, transitions, crop/reframe, keyframes, audio ducking, undo/redo and deterministic export. Evaluate MakeMyClip Editor as an MIT-licensed local editing subsystem/MCP integration, but audit its FFmpeg build licensing and test its API before adopting it.
 8. **Asset library** — local/object storage, thumbnails, metadata, source URLs, creator/license/attribution, checksums, project references and retention controls.
 9. **Quality assurance** — automatic media validation plus a human review screen before publish. Never publish automatically when a required check fails.
 10. **Publishing** — separate optional connectors for YouTube/TikTok/Instagram. Upload permissions and platform quotas are distinct from generation quotas.
@@ -78,7 +78,8 @@ A successful Python test suite is necessary but not sufficient. Release candidat
 - Check aspect ratio, frame rate, resolution, transitions and consistency across cuts.
 
 ### Audio QA
-- Confirm audio stream exists, is not silent/clipped, and matches target loudness.
+- Confirm audio stream exists, is not silent/clipped, and matches target loudness (default -14 LUFS, -1.5 dBTP).
+- If a music bed is enabled, confirm it is licensed, ducked under narration, and does not mask speech.
 - Transcribe final audio and compare it with the approved script; flag omissions, language mismatch and timing drift.
 - Listen to a human-reviewed sample; automated metrics alone cannot certify natural pronunciation.
 
