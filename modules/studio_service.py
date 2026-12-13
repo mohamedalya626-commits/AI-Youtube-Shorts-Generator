@@ -26,6 +26,7 @@ class StudioService:
         self.workflow_dir = self.data_dir / "workflows"
         self.workflow_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "studio.sqlite3"
+        self.settings_path = self.data_dir / "settings.json"
         self.client = client or ComfyUIClient()
         self._lock = threading.RLock()
         self._init_db()
@@ -102,6 +103,62 @@ class StudioService:
             return self.validate_workflow(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, json.JSONDecodeError) as exc:
             raise StudioValidationError(f"Saved workflow {slug!r} is unreadable.") from exc
+
+    def workflow_details(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        nodes = []
+        prompt_candidates = []
+        for node_id, node in workflow.items():
+            class_type = str(node.get("class_type", ""))
+            inputs = node.get("inputs", {})
+            title = str((node.get("_meta") or {}).get("title", ""))
+            detail = {
+                "id": str(node_id),
+                "class_type": class_type,
+                "title": title,
+                "inputs": list(inputs.keys()) if isinstance(inputs, dict) else [],
+            }
+            nodes.append(detail)
+            if class_type in {"CLIPTextEncode", "CLIPTextEncodeSDXL", "TextEncodeQwenImageEditPlus"}:
+                if isinstance(inputs, dict) and "text" in inputs:
+                    prompt_candidates.append(detail)
+        return {
+            "id": self._slug(workflow_id),
+            "nodes": nodes,
+            "prompt_candidates": prompt_candidates,
+        }
+
+    def _read_settings(self) -> dict[str, Any]:
+        try:
+            settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            return settings if isinstance(settings, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def scene_generation_settings(self) -> dict[str, Any]:
+        settings = self._read_settings()
+        return settings.get("scene_generation", {})
+
+    def set_scene_generation(
+        self, workflow_id: str, prompt_node_id: str, prompt_input: str = "text"
+    ) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        node_id = str(prompt_node_id)
+        node = workflow.get(node_id)
+        if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+            raise StudioValidationError("Selected prompt node does not exist in this workflow.")
+        if prompt_input not in node["inputs"] or not isinstance(node["inputs"][prompt_input], str):
+            raise StudioValidationError("Selected prompt input must be an existing text input.")
+        settings = self._read_settings()
+        settings["scene_generation"] = {
+            "workflow_id": self._slug(workflow_id),
+            "prompt_node_id": node_id,
+            "prompt_input": prompt_input,
+        }
+        temporary = self.settings_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(self.settings_path)
+        return settings["scene_generation"]
 
     def submit(self, workflow_id: str) -> dict[str, Any]:
         workflow = self.get_workflow(workflow_id)
