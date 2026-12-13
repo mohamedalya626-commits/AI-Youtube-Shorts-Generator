@@ -36,8 +36,8 @@ The adapter uses ComfyUI's `/system_stats`, `/prompt`, `/history/{prompt_id}` an
 
 ## Current limitations
 
-- This is a provider foundation, not yet wired into the existing Flask job pipeline or a user-facing model/workflow selector.
+- The Flask Studio currently supports saving API-format workflows, submitting jobs, polling status, cancelling queued jobs, and previewing completed outputs. A full model-aware workflow builder and automated workflow installer are not yet implemented.
 - No default workflow is bundled because node packs and model checkpoints differ by installation. Workflow JSON must be versioned and tested against the exact ComfyUI build and node-pack versions.
-- The provider does not fetch arbitrary output paths from a worker. A later worker service must copy outputs into managed object storage and validate them before serving downloads.
+- The Studio UI can preview/download the selected completed outputs through a bounded 1 GB proxy endpoint. A production multi-user worker should still copy outputs into managed object storage and validate them before serving downloads.
 - Running-job cancellation is deliberately not implemented with ComfyUI's global `/interrupt` endpoint, because that could stop another user's active job on a shared worker.
 - Never commit model weights, credentials, private URLs or signed asset URLs to Git.
