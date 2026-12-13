@@ -10,6 +10,8 @@ Set `COMFYUI_URL` in `.env`:
 COMFYUI_URL=http://127.0.0.1:8188
 ```
 
+If the Flask app runs in Docker while ComfyUI runs on the host, use `COMFYUI_URL=http://host.docker.internal:8188`; the Compose file adds the host-gateway alias. If ComfyUI runs on another GPU worker, use its private network address or authenticated tunnel. Never expose port 8188 publicly without authentication.
+
 Start ComfyUI on the same machine or a private network address. For a remote GPU worker, use a private VPN/tunnel or authenticated HTTPS reverse proxy. Do not expose the unauthenticated ComfyUI port directly to the public internet.
 
 In ComfyUI, save a workflow using **Save (API Format)**. The resulting API-format JSON is the `workflow` object accepted by `submit()`.
