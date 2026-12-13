@@ -1,6 +1,9 @@
 import os
 import random
 import ffmpeg
+from PIL import Image, ImageDraw, ImageFont
+import arabic_reshaper
+from bidi.algorithm import get_display
 
 class Composer:
     def __init__(self, job_id=None):
@@ -20,56 +23,116 @@ class Composer:
         except:
             return 0.0
 
-    def _subtitle_filter(self, video_stream, scene):
-        """Burn readable, shaped Arabic captions into each scene."""
-        caption = str(scene.get('text', '')).strip()
-        if not caption:
-            return video_stream
+    @staticmethod
+    def _resolve_subtitle_font():
+        """Prefer an installed Arabic-capable font; never silently assume Arial supports Arabic."""
+        configured = os.getenv("SUBTITLE_FONT")
+        candidates = [
+            configured,
+            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/opentype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        for path in candidates:
+            if path and os.path.isfile(path):
+                return path
+        raise RuntimeError(
+            "No Arabic-capable subtitle font found. Install fonts-noto-core/fonts-noto-extra "
+            "or set SUBTITLE_FONT to an Arabic font file."
+        )
 
-        # Keep captions to two short lines for a 9:16 mobile frame.
+    @staticmethod
+    def _shape_caption_line(line):
+        """Shape Arabic glyphs and apply the Unicode bidirectional algorithm."""
+        return get_display(arabic_reshaper.reshape(str(line)))
+
+    def _render_caption_image(self, scene):
+        """Render captions with Pillow instead of FFmpeg drawtext.
+
+        This avoids dependence on the runner's libharfbuzz build and preserves
+        Arabic joining, RTL ordering, punctuation and mixed Latin/numerals.
+        """
+        caption = str(scene.get("text", "")).strip()
+        if not caption:
+            return None
+
         words = caption.split()
-        lines = []
-        current = ""
+        lines, current = [], ""
         for word in words:
             candidate = f"{current} {word}".strip()
-            if len(candidate) > 34 and current:
+            if len(candidate) > 30 and current:
                 lines.append(current)
                 current = word
             else:
                 current = candidate
         if current:
             lines.append(current)
-        # Keep every spoken word visible; reduce font size for unusually long scenes.
-        caption_font_size = 52 if len(lines) <= 2 else (46 if len(lines) <= 4 else 40)
+        lines = lines[:7]
 
-        subtitle_name = f"caption_{scene.get('id', 'scene')}.txt"
-        subtitle_path = os.path.join(self.temp_dir, subtitle_name)
-        with open(subtitle_path, "w", encoding="utf-8") as caption_file:
-            caption_file.write("\n".join(lines))
+        font_path = self._resolve_subtitle_font()
+        font_size = 50 if len(lines) <= 2 else (44 if len(lines) <= 4 else 38)
+        font = ImageFont.truetype(font_path, font_size)
+        shaped = [self._shape_caption_line(line) for line in lines]
 
-        # A relative forward-slash path avoids FFmpeg's Windows drive-colon parsing.
-        subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\", "/")
-        font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
-        options = {
-            "textfile": subtitle_ref,
-            "fontsize": caption_font_size,
-            "fontcolor": "white",
-            "borderw": 4,
-            "bordercolor": "black@0.95",
-            "box": 1,
-            "boxcolor": "black@0.52",
-            "boxborderw": 22,
-            "x": "(w-text_w)/2",
-            "y": "h-text_h-230",
-            "line_spacing": 10,
-            "fix_bounds": 1,
-            "text_shaping": 1,
-        }
-        if os.path.isfile(font_path):
-            options["fontfile"] = font_path
-        else:
-            options["font"] = "Arial"
-        return ffmpeg.filter(video_stream, "drawtext", **options)
+        canvas = Image.new("RGBA", (1080, 420), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(canvas)
+        metrics = [draw.textbbox((0, 0), line, font=font, stroke_width=1) for line in shaped]
+        widths = [bbox[2] - bbox[0] for bbox in metrics]
+        heights = [bbox[3] - bbox[1] for bbox in metrics]
+        line_gap = 12
+        text_width = max(widths, default=0)
+        text_height = sum(heights) + line_gap * max(0, len(lines) - 1)
+        box_width = min(1020, text_width + 72)
+        box_height = min(390, text_height + 56)
+        box_x = (1080 - box_width) // 2
+        box_y = (420 - box_height) // 2
+        draw.rounded_rectangle(
+            (box_x, box_y, box_x + box_width, box_y + box_height),
+            radius=22,
+            fill=(0, 0, 0, 178),
+            outline=(255, 255, 255, 45),
+            width=2,
+        )
+
+        y = box_y + (box_height - text_height) // 2
+        for line, height in zip(shaped, heights):
+            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=1)
+            line_width = bbox[2] - bbox[0]
+            x = (1080 - line_width) // 2
+            draw.text(
+                (x, y - bbox[1]),
+                line,
+                font=font,
+                fill=(255, 255, 255, 255),
+                stroke_width=1,
+                stroke_fill=(0, 0, 0, 220),
+            )
+            y += height + line_gap
+
+        image_path = os.path.join(
+            self.temp_dir, f"caption_{scene.get('id', 'scene')}.png"
+        )
+        canvas.save(image_path, format="PNG", optimize=True)
+        return image_path
+
+    def _subtitle_filter(self, video_stream, scene):
+        """Overlay a pre-shaped transparent PNG caption onto the video."""
+        image_path = self._render_caption_image(scene)
+        if not image_path:
+            return video_stream
+        duration = max(0.5, float(scene.get("duration", 6)) + 1.0)
+        caption_stream = ffmpeg.input(
+            image_path, loop=1, framerate=30, t=duration
+        ).video
+        return ffmpeg.overlay(
+            video_stream,
+            caption_stream,
+            x=0,
+            y="H-h-150",
+            eof_action="repeat",
+            shortest=1,
+        )
 
     def process_scene(self, scene, video_pair, is_avatar=False):
         """
@@ -173,7 +236,14 @@ class Composer:
         avatar_indices = []
         
         # Only inject if we have enough scenes (need at least 4 scenes to safely pick 2 middle ones)
-        if len(script_data) >= 4 and os.path.exists(self.avatar_path):
+        # Documentary footage must not receive a random generic avatar: it can
+        # contradict the narration (e.g. a modern woman in a Pompeii short).
+        # Avatar injection is now an explicit opt-in for formats that need it.
+        if (
+            os.getenv("ENABLE_AVATAR", "0").strip().lower() in {"1", "true", "yes"}
+            and len(script_data) >= 4
+            and os.path.exists(self.avatar_path)
+        ):
             valid_range = list(range(1, len(script_data) - 1)) # All valid middle indices
             
             # Pick 2 unique indices if possible, otherwise just 1
