@@ -35,6 +35,17 @@
 </div>
 
 <div class="card">
+  <h2 style="font-size:1rem">Local timeline editor</h2>
+  <p class="muted">Optional: MakeMyClip is a separate local editing engine, not a video-generation model. It provides a browser timeline, trimming, transitions, captions, reframing and undo/redo.</p>
+  <div class="health"><span class="dot" id="editorDot"></span><span id="editorText">Checking editor installation…</span></div>
+  <div class="button-row">
+    <button class="secondary" id="editorDoctor">Run setup check</button>
+    <button id="editorStart">Open timeline editor</button>
+  </div>
+  <p class="muted" id="editorInfo"></p>
+</div>
+
+<div class="card">
   <h2 style="font-size:1rem">1. Save a ComfyUI workflow</h2>
   <p class="muted">In ComfyUI choose “Save (API Format)”. Paste the JSON below. This first version accepts API-format workflows; it does not install model weights or custom nodes for you.</p>
   <label for="workflowName">Workflow name</label>
@@ -68,6 +79,38 @@ const api = async (url, options={}) => {
   return data;
 };
 const escText = (el, value) => { el.textContent = value == null ? '' : String(value); };
+
+async function editorHealth() {
+  try {
+    const data = await api('/api/studio/editor/health');
+    $('editorDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('editorText'), data.ok ? 'MakeMyClip installed' : 'MakeMyClip not installed');
+    escText($('editorInfo'), data.install || data.workspace || '');
+  } catch (e) { $('editorDot').className='dot bad'; escText($('editorText'), e.message); }
+}
+
+async function editorDoctor() {
+  $('editorDoctor').disabled = true;
+  try {
+    const data = await api('/api/studio/editor/doctor', {method:'POST'});
+    escText($('editorInfo'), JSON.stringify(data.report || data, null, 2));
+    $('editorDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('editorText'), data.ok ? 'Editor setup check passed' : 'Editor setup needs attention');
+  } catch (e) { escText($('editorInfo'), e.message); }
+  finally { $('editorDoctor').disabled = false; }
+}
+
+async function editorStart() {
+  $('editorStart').disabled = true;
+  try {
+    const data = await api('/api/studio/editor/start', {method:'POST'});
+    const link = document.createElement('a');
+    link.href = data.url; link.target='_blank'; link.rel='noopener noreferrer';
+    link.textContent='Open MakeMyClip timeline';
+    $('editorInfo').replaceChildren(link);
+  } catch (e) { escText($('editorInfo'), e.message); }
+  finally { $('editorStart').disabled = false; }
+}
 
 async function health() {
   $('healthDot').className = 'dot';
@@ -181,9 +224,11 @@ async function jobs() {
 }
 
 $('checkHealth').addEventListener('click', health);
+$('editorDoctor').addEventListener('click', editorDoctor);
+$('editorStart').addEventListener('click', editorStart);
 $('saveWorkflow').addEventListener('click', saveWorkflow);
 $('runWorkflow').addEventListener('click', runWorkflow);
-health(); workflows().catch(e => $('saveError').textContent=e.message); jobs();
+health(); editorHealth(); workflows().catch(e => $('saveError').textContent=e.message); jobs();
 setInterval(() => { health(); jobs(); }, 6000);
 </script>
 {% endblock %}
