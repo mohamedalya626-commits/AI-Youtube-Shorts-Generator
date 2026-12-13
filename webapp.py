@@ -11,6 +11,7 @@ any host but 127.0.0.1: an open instance lets anyone burn your Gemini and
 Pexels quota.
 """
 import argparse
+import json
 import os
 from pathlib import Path, PurePosixPath
 import secrets
