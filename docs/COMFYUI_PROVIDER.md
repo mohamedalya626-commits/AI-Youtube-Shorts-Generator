@@ -34,6 +34,22 @@ provider.cancel(prompt_id)
 
 The adapter uses ComfyUI's `/system_stats`, `/prompt`, `/history/{prompt_id}` and `/queue` endpoints. It returns output file metadata; the application still needs a secure asset-transfer/storage layer before exposing remote worker files to the web UI.
 
+
+## Automatic AI scene generation in the Shorts pipeline
+
+The Studio can also select one saved workflow as the automatic scene fallback used by `AssetManager`:
+
+1. Save the official Wan2.2 5B **text-to-video** workflow in API format and import it into the Studio.
+2. Select the saved workflow. The Studio lists prompt nodes; choose the **positive** text prompt node (not the negative prompt node).
+3. Select **Use this workflow for automatic scene shots**. Enable the AI-first checkbox if you want AI shots even when a matching Wikimedia image exists.
+4. The setting is stored in `data/studio/settings.json`. The next Shorts run reads it automatically.
+
+When AI-first is off, the pipeline prefers relevant licensed Commons media and asks ComfyUI only for missing visual slots. When AI-first is on, it attempts to generate both scene shots with your ComfyUI workflow first, then falls back to licensed stock if a generation fails. If all sources fail, the final fallback is a subject-aware illustrated motion graphic rather than a blank colour card.
+
+The pipeline changes common Wan video-latent node inputs to portrait 704×1280 and 81 frames by default. These defaults can be overridden in `.env` with `COMFYUI_SCENE_WIDTH`, `COMFYUI_SCENE_HEIGHT`, `COMFYUI_SCENE_FRAMES` and `COMFYUI_SCENE_TIMEOUT_SECONDS`. A generated 81-frame shot is roughly 3.4 seconds at 24 fps; the composer can loop/trim it to the narration duration.
+
+The workflow must be a compatible text-to-video API graph with a positive text input and a video output node. This integration does not install checkpoints or custom nodes. Test the workflow in ComfyUI first. A wrong prompt-node selection, missing checkpoint or incompatible node pack will be reported as a generation failure and the pipeline will fall back safely.
+
 ## Current limitations
 
 - The Flask Studio currently supports saving API-format workflows, submitting jobs, polling status, cancelling queued jobs, and previewing completed outputs. A full model-aware workflow builder and automated workflow installer are not yet implemented.
