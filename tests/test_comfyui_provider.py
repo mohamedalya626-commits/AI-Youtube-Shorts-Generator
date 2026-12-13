@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import requests
 
@@ -85,7 +85,7 @@ class ComfyUIClientTests(unittest.TestCase):
             {"state": "queued"},
             {"state": "completed", "completed": True},
         ])
-        with __import__("unittest").mock.patch("modules.providers.comfyui.time.sleep"):
+        with patch("modules.providers.comfyui.time.sleep"):
             result = self.client.wait_for_completion("abc", timeout=2, poll_interval=0.2)
         self.assertEqual(result["state"], "completed")
 
