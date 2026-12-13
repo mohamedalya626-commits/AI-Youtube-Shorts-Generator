@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}AI Video Studio · AutoShorts{% endblock %}
+{% block body %}
+<style>
+  .nav { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; }
+  .nav a { color:var(--muted); text-decoration:none; font-size:.85rem; }
+  .health { display:flex; align-items:center; gap:9px; font-size:.9rem; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--err); }
+  textarea { min-height:230px; font: .82rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .muted { color:var(--muted); font-size:.82rem; }
+  .job { border-top:1px solid var(--line); padding:12px 0; }
+  .job:first-child { border-top:0; }
+  .job-title { display:flex; justify-content:space-between; gap:10px; }
+  .state { font-size:.78rem; color:var(--muted); }
+  .outputs video { width:100%; max-height:55vh; background:#000; border-radius:10px; margin-top:8px; }
+  .error { color:var(--err); white-space:pre-wrap; font-size:.85rem; }
+  .button-row { display:flex; gap:10px; }
+  .button-row button { flex:1; }
+  button.secondary { background:var(--panel-2); border:1px solid var(--line); color:var(--text); }
+</style>
+
+<div class="nav">
+  <a href="/">← AutoShorts</a>
+  <strong>AI Video Studio</strong>
+  <a href="/studio">Refresh</a>
+</div>
+
+<div class="card">
+  <h1>Self-hosted generation</h1>
+  <p class="sub">Connects to your own ComfyUI server. Generation limits depend on your GPU and installed model, not on vendor credits.</p>
+  <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">Checking ComfyUI…</span></div>
+  <div class="muted" id="deviceInfo"></div>
+  <button class="ghost" id="checkHealth">Check connection</button>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">1. Save a ComfyUI workflow</h2>
+  <p class="muted">In ComfyUI choose “Save (API Format)”. Paste the JSON below. This first version accepts API-format workflows; it does not install model weights or custom nodes for you.</p>
+  <label for="workflowName">Workflow name</label>
+  <input id="workflowName" maxlength="64" placeholder="e.g. Wan 2.2 image to video">
+  <label for="workflowJson">API workflow JSON</label>
+  <textarea id="workflowJson" spellcheck="false" placeholder='{"1":{"class_type":"...","inputs":{}}}'></textarea>
+  <button id="saveWorkflow">Save workflow</button>
+  <div class="error" id="saveError"></div>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">2. Generate</h2>
+  <label for="workflowSelect">Saved workflow</label>
+  <select id="workflowSelect"><option value="">Loading workflows…</option></select>
+  <button id="runWorkflow">Run on my ComfyUI GPU</button>
+  <div class="error" id="runError"></div>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">3. Jobs and results</h2>
+  <div id="jobs"><p class="muted">No jobs yet.</p></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = async (url, options={}) => {
+  const response = await fetch(url, options);
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(data.error || ('Request failed: ' + response.status));
+  return data;
+};
+const escText = (el, value) => { el.textContent = value == null ? '' : String(value); };
+
+async function health() {
+  $('healthDot').className = 'dot';
+  escText($('healthText'), 'Checking ComfyUI…');
+  try {
+    const data = await api('/api/studio/health');
+    $('healthDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('healthText'), data.ok ? 'ComfyUI connected' : 'ComfyUI unavailable');
+    const devices = data.system && data.system.devices;
+    escText($('deviceInfo'), devices ? devices.map(d => [d.name, d.vram_total ? Math.round(d.vram_total/1073741824)+' GB VRAM' : ''].filter(Boolean).join(' · ')).join(' | ') : (data.error || ''));
+  } catch (e) {
+    $('healthDot').className = 'dot bad';
+    escText($('healthText'), 'Connection check failed');
+    escText($('deviceInfo'), e.message);
+  }
+}
+
+async function workflows() {
+  const data = await api('/api/studio/workflows');
+  const select = $('workflowSelect');
+  select.replaceChildren();
+  if (!data.workflows.length) {
+    const option = document.createElement('option');
+    option.value = ''; option.textContent = 'No saved workflows yet';
+    select.append(option); return;
+  }
+  for (const item of data.workflows) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.name + ' (' + item.nodes + ' nodes)';
+    select.append(option);
+  }
+}
+
+async function saveWorkflow() {
+  $('saveError').textContent = '';
+  let workflow;
+  try { workflow = JSON.parse($('workflowJson').value); }
+  catch (e) { $('saveError').textContent = 'Invalid JSON: ' + e.message; return; }
+  try {
+    await api('/api/studio/workflows', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:$('workflowName').value, workflow})
+    });
+    $('workflowJson').value = '';
+    await workflows();
+  } catch (e) { $('saveError').textContent = e.message; }
+}
+
+async function runWorkflow() {
+  $('runError').textContent = '';
+  const workflow_id = $('workflowSelect').value;
+  if (!workflow_id) { $('runError').textContent = 'Save or select a workflow first.'; return; }
+  $('runWorkflow').disabled = true;
+  try {
+    await api('/api/studio/jobs', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({workflow_id})
+    });
+    await jobs();
+  } catch (e) { $('runError').textContent = e.message; }
+  finally { $('runWorkflow').disabled = false; }
+}
+
+async function cancelJob(id) {
+  try { await api('/api/studio/jobs/' + encodeURIComponent(id) + '/cancel', {method:'POST'}); await jobs(); }
+  catch (e) { alert(e.message); }
+}
+
+function addText(parent, tag, text, className) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (className) el.className = className;
+  parent.append(el);
+  return el;
+}
+
+async function jobs() {
+  try {
+    const data = await api('/api/studio/jobs');
+    const root = $('jobs');
+    root.replaceChildren();
+    if (!data.jobs.length) { addText(root, 'p', 'No jobs yet.', 'muted'); return; }
+    for (const job of data.jobs) {
+      const card = document.createElement('div'); card.className='job';
+      const head = document.createElement('div'); head.className='job-title';
+      addText(head, 'strong', job.workflow_id || 'Workflow');
+      addText(head, 'span', job.state || 'unknown', 'state');
+      card.append(head);
+      addText(card, 'p', job.prompt_id + ' · ' + new Date(job.created_at).toLocaleString(), 'muted');
+      if (['queued','running'].includes(job.state)) {
+        const cancel = document.createElement('button'); cancel.className='ghost'; cancel.textContent='Cancel queued job';
+        cancel.addEventListener('click', () => cancelJob(job.prompt_id)); card.append(cancel);
+      }
+      if (job.error) addText(card, 'p', job.error, 'error');
+      for (let i=0; i<(job.outputs || []).length; i++) {
+        const output=job.outputs[i];
+        const label = addText(card, 'p', output.filename + ' · ' + output.media_type, 'muted');
+        if (output.media_type === 'video') {
+          const video=document.createElement('video'); video.controls=true; video.preload='metadata';
+          video.src='/api/studio/jobs/'+encodeURIComponent(job.prompt_id)+'/outputs/'+i;
+          card.append(video);
+        } else {
+          const link=document.createElement('a'); link.href='/api/studio/jobs/'+encodeURIComponent(job.prompt_id)+'/outputs/'+i;
+          link.textContent='Open output'; link.style.color='var(--accent)'; card.append(link);
+        }
+      }
+      root.append(card);
+    }
+  } catch (e) { $('jobs').textContent = e.message; }
+}
+
+$('checkHealth').addEventListener('click', health);
+$('saveWorkflow').addEventListener('click', saveWorkflow);
+$('runWorkflow').addEventListener('click', runWorkflow);
+health(); workflows().catch(e => $('saveError').textContent=e.message); jobs();
+setInterval(() => { health(); jobs(); }, 6000);
+</script>
+{% endblock %}
