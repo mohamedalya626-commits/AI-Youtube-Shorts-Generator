@@ -24,6 +24,7 @@ from flask import (Flask, Response, abort, redirect, render_template, request,
                    send_file, session, stream_with_context, url_for)
 
 from modules.studio_service import StudioService, StudioValidationError
+from modules.editors import MakeMyClipEditor
 
 load_dotenv()
 
@@ -125,6 +126,7 @@ class Job:
 
 job = Job()
 studio = StudioService(os.getenv("STUDIO_DATA_DIR", os.path.join(PROJECT_ROOT, "data", "studio")))
+editor = MakeMyClipEditor(os.getenv("MAKEMYCLIP_WORKSPACE", os.path.join(PROJECT_ROOT, "data", "studio", "editor-workspace")))
 
 
 def password_required(view):
@@ -263,6 +265,28 @@ def status():
 @password_required
 def studio_page():
     return render_template("studio.html")
+
+
+
+@app.route("/api/studio/editor/health")
+@password_required
+def studio_editor_health():
+    return editor.health()
+
+
+@app.route("/api/studio/editor/doctor", methods=["POST"])
+@password_required
+def studio_editor_doctor():
+    return editor.doctor()
+
+
+@app.route("/api/studio/editor/start", methods=["POST"])
+@password_required
+def studio_editor_start():
+    result = editor.start_ui()
+    if not result.get("ok"):
+        return result, 400
+    return result
 
 
 @app.route("/api/studio/health")
