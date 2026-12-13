@@ -57,6 +57,15 @@ class WikimediaRelevanceTests(unittest.TestCase):
         }
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
+    def test_modern_hms_warship_is_rejected_for_nineteenth_century_sailing_scene(self):
+        query = "Atlantic 1872 19th century sailing vessel"
+        page = {"title": "File:HMS Edinburgh in Rough Weather MOD 45155256.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Royal Navy modern warship in rough weather"},
+            "Categories": {"value": "Royal Navy destroyers modern naval ships"},
+        }
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
     def test_generic_ocean_sunset_is_rejected_for_mary_celeste(self):
         query = "Mary Celeste Atlantic Ocean 1872 19th century sailing ship"
         page = {"title": "File:Sunset over a calm tropical ocean.jpg"}
