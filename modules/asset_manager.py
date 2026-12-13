@@ -426,7 +426,21 @@ class AssetManager:
             or str(scene_settings.get("prompt_input", "text")).strip()
             or "text"
         )
-        return workflow, node_id, input_name
+        prefer_ai = str(scene_settings.get("prefer_ai", False)).lower() in {"1", "true", "yes"}
+        return workflow, node_id, input_name, prefer_ai
+
+    def _prefer_ai_scenes(self):
+        override = os.getenv("COMFYUI_PREFER_AI_SCENES")
+        if override is not None:
+            return override.strip().lower() in {"1", "true", "yes"}
+        studio_dir = os.getenv("STUDIO_DATA_DIR", os.path.join("data", "studio"))
+        try:
+            with open(os.path.join(studio_dir, "settings.json"), "r", encoding="utf-8") as handle:
+                settings = json.load(handle)
+            value = settings.get("scene_generation", {}).get("prefer_ai", False)
+            return str(value).lower() in {"1", "true", "yes"}
+        except (OSError, ValueError, AttributeError):
+            return False
 
     def render_comfy_scene_clip(self, query, filename, duration=5, variant=0):
         """Generate one short scene through the user's own ComfyUI/Wan workflow."""
@@ -434,7 +448,7 @@ class AssetManager:
             configured = self._load_scene_video_workflow()
             if configured is None:
                 return None
-            workflow, node_id, input_name = configured
+            workflow, node_id, input_name, _prefer_ai = configured
             if not node_id or node_id not in workflow:
                 raise ValueError(
                     "Select a positive prompt node in AI Video Studio before enabling scene generation."
@@ -520,35 +534,51 @@ class AssetManager:
             output.write("\n".join(self._attributions))
 
     def get_videos(self, script_data):
-        """Return two scene clips, preferring licensed photos and never aborting for a search miss."""
-        print("🎞️ Building scene clips from Wikimedia Commons with resilient visual fallbacks...")
+        """Build each scene from licensed stock and/or user-controlled AI video."""
+        print("🎞️ Building scene clips from licensed Commons media and self-hosted AI video...")
         video_pairs = []
+        prefer_ai = self._prefer_ai_scenes()
         for scene in script_data:
             scene_id = scene["id"]
             queries = (
                 scene.get("visual_1", scene.get("keywords", "historical archive")),
                 scene.get("visual_2", scene.get("visual_1", scene.get("keywords", "historical archive"))),
             )
-            paths, records = [], []
-            for suffix, query in zip(("a", "b"), queries):
-                record = self.search_image(query)
-                records.append(record)
-                if not record:
-                    paths.append(None)
+            paths, records = [None, None], [None, None]
+
+            # AI-first mode is explicit in Studio; otherwise use free licensed
+            # stock first and spend local GPU time only for missing visuals.
+            if prefer_ai:
+                for index, query in enumerate(queries):
+                    paths[index] = self.render_comfy_scene_clip(
+                        query,
+                        f"scene_{scene_id}_{'a' if index == 0 else 'b'}.mp4",
+                        duration=6,
+                        variant=index,
+                    )
+
+            for index, query in enumerate(queries):
+                if paths[index]:
                     continue
+                record = self.search_image(query)
+                records[index] = record
+                if not record:
+                    continue
+                suffix = "a" if index == 0 else "b"
                 image_path = self.download_image(record, f"scene_{scene_id}_{suffix}")
                 clip_path = self.render_image_clip(
                     image_path, f"scene_{scene_id}_{suffix}.mp4"
                 ) if image_path else None
                 if clip_path:
                     self._record_attribution(record)
-                paths.append(clip_path)
+                    paths[index] = clip_path
 
-            # Fill only missing visual slots with user-controlled AI video generation.
-            # Existing licensed Commons images remain credited and are never replaced.
-            stock_count = sum(1 for path in paths if path)
-            for index, query in enumerate(queries):
-                if not paths[index]:
+            # When stock is missing, generate only those slots with the selected
+            # ComfyUI workflow. Existing licensed images are retained.
+            if not prefer_ai:
+                for index, query in enumerate(queries):
+                    if paths[index]:
+                        continue
                     generated = self.render_comfy_scene_clip(
                         query,
                         f"scene_{scene_id}_{'a' if index == 0 else 'b'}.mp4",
@@ -558,6 +588,8 @@ class AssetManager:
                     if generated:
                         paths[index] = generated
 
+            stock_count = sum(1 for index, path in enumerate(paths)
+                              if path and records[index])
             path_a, path_b = paths
             if path_a and path_b:
                 video_pairs.append((path_a, path_b))
@@ -569,21 +601,23 @@ class AssetManager:
                     print(f"   🎥 Scene {scene_id}: two self-hosted AI video shots ready.")
                 continue
 
-            # Reuse a single verified subject image only as a transparent fallback,
-            # with a different camera move rather than substituting an unrelated photo.
-            usable = path_a or path_b
-            record = records[0] if path_a else records[1]
+            # Last resort before a designed graphic: reuse one verified source
+            # image with a different camera move, never an unrelated photograph.
+            usable_index = 0 if path_a else 1
+            usable = paths[usable_index]
+            record = records[usable_index]
             if usable and record:
                 image_path = self.download_image(record, f"scene_{scene_id}_fallback")
                 alternate = self.render_image_clip(
                     image_path, f"scene_{scene_id}_alternate.mp4", variant=1
                 ) if image_path else None
                 if alternate:
-                    video_pairs.append((usable, alternate) if path_a else (alternate, usable))
+                    video_pairs.append((usable, alternate) if usable_index == 0 else (alternate, usable))
                     print(f"   ⚠️ Scene {scene_id}: one verified image reused with a different camera move.")
                     continue
 
-            # Last resort: clearly illustrative typography motion graphics, never a random image.
+            # Final fallback is a subject-aware illustrated motion graphic,
+            # not a flat colour card or a duplicated subtitle.
             fallback_a = self.render_text_fallback_clip(
                 scene, f"scene_{scene_id}_fallback_a.mp4", variant=0
             )
@@ -592,10 +626,10 @@ class AssetManager:
             )
             if fallback_a and fallback_b:
                 video_pairs.append((fallback_a, fallback_b))
-                print(f"   ⚠️ Scene {scene_id}: generated motion graphics used; no suitable Commons image.")
+                print(f"   ⚠️ Scene {scene_id}: subject-aware illustrated fallback used.")
             else:
                 video_pairs.append(None)
-                print(f"   ❌ Scene {scene_id}: licensed media and graphic fallback both failed.")
+                print(f"   ❌ Scene {scene_id}: all visual sources failed.")
 
         self._save_attributions()
         if self._attributions:
