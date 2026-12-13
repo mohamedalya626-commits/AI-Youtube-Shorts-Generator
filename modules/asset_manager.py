@@ -564,14 +564,26 @@ class AssetManager:
             self._attributions.append(line)
 
     def _save_attributions(self):
-        if not self._attributions:
+        entries = list(self._attributions)
+        music_path = os.getenv("BACKGROUND_MUSIC_FILE", "").strip()
+        if music_path and os.path.isfile(music_path):
+            license_path = music_path + ".license.txt"
+            license_note = (
+                f"User-supplied background music: {os.path.basename(music_path)}. "
+                f"License evidence: {os.path.basename(license_path)}."
+                if os.path.isfile(license_path)
+                else f"User-supplied background music: {os.path.basename(music_path)}. "
+                     "No adjacent .license.txt file was found; verify rights before publishing."
+            )
+            entries.append(license_note)
+        if not entries:
             return
         with open(self.attribution_path, "w", encoding="utf-8") as output:
             output.write(
-                "Media attribution for this generated video. Preserve these credits "
-                "when publishing or redistributing the video.\n\n"
+                "Media attribution and user-supplied media notes for this generated video. "
+                "Preserve these records when publishing or redistributing the video.\n\n"
             )
-            output.write("\n".join(self._attributions))
+            output.write("\n".join(entries))
 
     def _save_generation_provenance(self):
         if not self._generation_provenance:
