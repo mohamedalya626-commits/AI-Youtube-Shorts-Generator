@@ -133,7 +133,9 @@ class AssetManager:
         modern_markers = (
             "uss ", "submarine", "aircraft carrier", "nuclear", "world war",
             "wwii", "1940", "1950", "1960", "1970", "1980", "modern",
-            "contemporary", "21st century",
+            "contemporary", "21st century", "hms ", "warship", "naval vessel",
+            "naval ship", "royal navy", "ministry of defence", "defence imagery",
+            "destroyer", "frigate", "missile", "helicopter deck", "radar mast",
         )
         if nineteenth_century and any(marker in searchable for marker in modern_markers):
             return False
@@ -143,7 +145,7 @@ class AssetManager:
             return False
         return len(tokens) >= 2 and len(matched) >= 2 and bool(title_matched)
 
-    def search_image(self, query):
+    def search_image(self, query, exclude_urls=None):
         """Return only a subject-matched Commons image with a usable license."""
         clean_query = self._clean_query(query)
         print(f"   🔎 Searching Wikimedia Commons for exact subject: '{clean_query}'...")
@@ -167,6 +169,7 @@ class AssetManager:
             print(f"      ⚠️ Wikimedia search failed: {error}")
             return None
 
+        excluded = set(exclude_urls or ())
         candidates = []
         for page in pages:
             image_info = (page.get("imageinfo") or [{}])[0]
@@ -179,14 +182,19 @@ class AssetManager:
             if not self._is_relevant_candidate(clean_query, page, metadata):
                 print(f"      🚫 Rejected weak visual match: {page.get('title', 'Untitled file')}")
                 continue
+            page_url = "https://commons.wikimedia.org/wiki/" + quote(
+                page.get("title", "").replace(" ", "_"), safe=":/"
+            )
+            if thumbnail in excluded or page_url in excluded:
+                print(f"      ♻️ Skipped a visual already used in this video: {page.get('title', 'Untitled file')}")
+                continue
             candidates.append({
                 "title": page.get("title", "Untitled file"),
                 "url": thumbnail,
                 "mime": mime,
                 "metadata": metadata,
                 "license": license_name,
-                "page_url": "https://commons.wikimedia.org/wiki/"
-                            + quote(page.get("title", "").replace(" ", "_"), safe=":/"),
+                "page_url": page_url,
                 "_relevance": self._candidate_score(clean_query, page, metadata),
             })
 
@@ -300,7 +308,93 @@ class AssetManager:
             draw.ellipse((x-radius, y-radius, x+radius, y+radius),
                          fill=(tone, tone + 8, tone + 14))
 
-        if any(word in query for word in ("ship", "vessel", "sail", "ocean", "atlantic", "mary celeste", "sea")):
+        if any(word in query for word in ("inquiry", "document", "court", "records", "logbook", "newspaper")):
+            # Period investigation papers and a sealed evidence folder.
+            draw.rectangle((115, 300, 965, 1560), fill=(91, 65, 43), outline=(225, 203, 164), width=16)
+            draw.rectangle((150, 330, 930, 1525), fill=(205, 185, 143), outline=(125, 94, 62), width=7)
+            for y in range(500, 1330, 105):
+                draw.line((230, y, 830, y), fill=(132, 111, 83), width=5)
+            draw.ellipse((680, 1190, 840, 1350), fill=(127, 39, 35), outline=(83, 24, 25), width=8)
+
+        elif any(word in query for word in ("captain cabin", "captain's cabin", "cabin", "interior", "quarters")):
+            # Wooden ship cabin with a porthole, desk and lantern.
+            draw.rectangle((0, 0, width, height), fill=(39, 29, 24))
+            for y in range(180, 1500, 115):
+                draw.rectangle((0, y, width, y + 9), fill=(94, 63, 42))
+            draw.rectangle((310, 260, 770, 820), fill=(19, 35, 45), outline=(155, 112, 67), width=28)
+            draw.ellipse((405, 355, 675, 625), fill=(26, 71, 91), outline=(191, 150, 94), width=20)
+            draw.line((540, 365, 540, 615), fill=(188, 157, 108), width=8)
+            draw.line((420, 490, 660, 490), fill=(188, 157, 108), width=8)
+            draw.rectangle((170, 1110, 900, 1240), fill=(101, 65, 39), outline=(42, 28, 20), width=12)
+            draw.rectangle((250, 1020, 810, 1115), fill=(154, 111, 68))
+            draw.ellipse((760, 700, 860, 800), fill=(223, 167, 77), outline=(75, 45, 25), width=12)
+
+        elif any(word in query for word in ("lifeboat", "life boat", "davits", "abandoned")):
+            # Empty lifeboat and davits above Atlantic swells.
+            draw.rectangle((0, 1030, width, height), fill=(17, 52, 76))
+            for band in range(12):
+                y = 1100 + band * 58
+                points = [(x, int(y + math.sin(x / 95 + band) * 18)) for x in range(0, width + 1, 20)]
+                draw.line(points, fill=(35, 89 + band, 119 + band), width=15)
+            draw.line((240, 250, 240, 1120), fill=(30, 27, 25), width=24)
+            draw.line((850, 250, 850, 1120), fill=(30, 27, 25), width=24)
+            draw.line((240, 280, 850, 280), fill=(30, 27, 25), width=24)
+            draw.line((240, 300, 520, 870), fill=(174, 143, 98), width=13)
+            draw.line((850, 300, 590, 870), fill=(174, 143, 98), width=13)
+            draw.polygon([(330, 820), (770, 820), (700, 1010), (410, 1010)], fill=(113, 75, 43), outline=(26, 22, 18))
+
+        elif any(word in query for word in ("harbor", "harbour", "new york", "port")):
+            # 19th-century harbor warehouses and period sailing vessels.
+            draw.rectangle((0, 1050, width, height), fill=(30, 76, 101))
+            for x, h in ((40, 530), (250, 680), (480, 470), (760, 620), (930, 500)):
+                draw.rectangle((x, 1050-h, x+170, 1050), fill=(119, 91, 65), outline=(54, 44, 36), width=10)
+                draw.rectangle((x+30, 1050-h+65, x+140, 1050-h+115), fill=(38, 52, 58))
+                for wx in (x+35, x+100):
+                    for wy in range(1050-h+175, 990, 135):
+                        draw.rectangle((wx, wy, wx+28, wy+55), fill=(224, 177, 99))
+            for cx in (360, 650):
+                draw.polygon([(cx-105, 1150), (cx+105, 1150), (cx+65, 1210), (cx-70, 1210)], fill=(23, 27, 31))
+                draw.line((cx, 740, cx, 1150), fill=(24, 27, 31), width=12)
+                draw.polygon([(cx-4, 760), (cx-4, 1040), (cx-160, 1040)], fill=(218, 209, 183))
+
+        elif any(word in query for word in ("cargo", "barrels", "hold", "provisions")):
+            # Wooden barrels and crates inside a ship's cargo hold.
+            draw.rectangle((0, 0, width, height), fill=(47, 34, 25))
+            draw.polygon([(0, 0), (1080, 0), (930, 430), (150, 430)], fill=(99, 67, 42))
+            for x, y, radius in ((260, 850, 150), (560, 790, 175), (830, 900, 145), (400, 1240, 150)):
+                draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=(128, 80, 43), outline=(48, 32, 22), width=16)
+                draw.rectangle((x-radius, y-radius//2, x+radius, y+radius//2), fill=(148, 95, 51), outline=(55, 35, 22), width=8)
+                for offset in (-radius//2, 0, radius//2):
+                    draw.line((x+offset, y-radius+10, x+offset, y+radius-10), fill=(65, 43, 28), width=10)
+
+        elif any(word in query for word in ("map", "route", "navigation", "chart", "compass")):
+            # Antique sea chart with coastline, route and compass rose.
+            draw.rectangle((75, 250, 1005, 1640), fill=(187, 160, 115), outline=(232, 211, 170), width=14)
+            for x in range(120, 980, 90):
+                draw.line((x, 275, x, 1615), fill=(145, 123, 91), width=2)
+            for y in range(310, 1620, 90):
+                draw.line((100, y, 980, y), fill=(145, 123, 91), width=2)
+            coast = [(120, 520), (260, 480), (350, 600), (470, 575), (600, 760), (790, 700), (970, 880), (930, 1200), (760, 1280), (640, 1460)]
+            draw.line(coast, fill=(74, 104, 79), width=34, joint="curve")
+            route = [(210, 1370), (350, 1200), (480, 1080), (600, 920), (760, 800), (870, 600)]
+            draw.line(route, fill=(126, 40, 34), width=12)
+            for x, y in route:
+                draw.ellipse((x-13, y-13, x+13, y+13), fill=(90, 35, 29))
+            draw.ellipse((740, 340, 910, 510), outline=(86, 64, 43), width=8)
+
+        elif any(word in query for word in ("deck", "rigging", "mast", "sails")):
+            # View from the deck toward rigging and open sea.
+            draw.rectangle((0, 0, width, 1100), fill=(34, 69, 94))
+            draw.ellipse((760, 210, 900, 350), fill=(224, 198, 143))
+            draw.line((540, 150, 540, 1280), fill=(22, 24, 26), width=26)
+            draw.line((250, 500, 840, 500), fill=(31, 28, 26), width=20)
+            draw.polygon([(550, 180), (550, 490), (320, 490)], fill=(224, 216, 192))
+            draw.polygon([(560, 530), (560, 860), (800, 860)], fill=(195, 196, 184))
+            draw.polygon([(0, 1180), (1080, 1180), (900, 1920), (180, 1920)], fill=(89, 60, 39))
+            for y in range(1250, 1900, 90):
+                draw.line((180, y, 900, y), fill=(43, 33, 25), width=8)
+
+        elif any(word in query for word in ("ship", "vessel", "sail", "ocean", "mary celeste", "sea")):
             # Moonlit ocean and a period sailing-ship silhouette.
             draw.ellipse((770, 170, 960, 360), fill=(218, 202, 157))
             for band in range(12):
@@ -320,7 +414,44 @@ class AssetManager:
             draw.polygon([(730, 590), (730, 900), (920, 900)], fill=(214, 207, 185))
             draw.line((180, 1155, 910, 1155), fill=(10, 18, 30), width=16)
 
-        elif any(word in query for word in ("volcano", "vesuvius", "eruption", "pompeii", "lava", "ash")):
+        elif any(word in query for word in ("cast", "victim", "plaster", "body")):
+            # Respectful non-graphic archaeological plaster-cast display.
+            draw.rectangle((80, 320, 1000, 1650), fill=(164, 144, 113), outline=(81, 65, 48), width=18)
+            draw.rectangle((150, 1420, 930, 1500), fill=(94, 74, 54))
+            for x, y, scale in ((350, 1050, 1.0), (650, 1100, .82)):
+                draw.ellipse((x-75*scale, y-250*scale, x+75*scale, y-100*scale), fill=(215, 203, 177), outline=(120, 106, 84), width=8)
+                draw.ellipse((x-115*scale, y-110*scale, x+115*scale, y+150*scale), fill=(215, 203, 177), outline=(120, 106, 84), width=8)
+                draw.line((x-60*scale, y+100*scale, x-150*scale, y+260*scale), fill=(215, 203, 177), width=32)
+
+        elif any(word in query for word in ("fresco", "mosaic", "wall art")):
+            # Roman fresco-inspired framed wall panel.
+            draw.rectangle((60, 250, 1020, 1680), fill=(151, 53, 43), outline=(210, 173, 125), width=28)
+            draw.rectangle((130, 330, 950, 1600), outline=(235, 207, 151), width=18)
+            draw.rectangle((190, 410, 890, 1500), fill=(190, 126, 82))
+            draw.arc((290, 600, 790, 1180), 190, 350, fill=(64, 54, 45), width=28)
+            draw.ellipse((440, 650, 650, 860), fill=(210, 175, 132))
+            draw.polygon([(420, 870), (680, 870), (760, 1330), (340, 1330)], fill=(56, 66, 68))
+
+        elif any(word in query for word in ("thermopolium", "bakery", "bread", "oven", "counter")):
+            # Roman street-food counter and bread oven.
+            draw.rectangle((80, 920, 1000, 1620), fill=(143, 117, 83), outline=(73, 60, 45), width=20)
+            draw.rectangle((130, 820, 950, 970), fill=(198, 174, 131), outline=(76, 60, 44), width=16)
+            for x in (280, 540, 800):
+                draw.ellipse((x-100, 650, x+100, 850), fill=(174, 127, 70), outline=(84, 59, 34), width=14)
+                draw.arc((x-70, 680, x+70, 810), 180, 360, fill=(235, 205, 146), width=14)
+            draw.arc((260, 1120, 820, 1780), 180, 360, fill=(56, 44, 34), width=40)
+
+        elif any(word in query for word in ("excavation", "archaeolog", "aerial", "dig site")):
+            # Archaeological excavation grid and marked finds.
+            draw.rectangle((60, 250, 1020, 1680), fill=(164, 132, 88), outline=(88, 69, 46), width=16)
+            for x in range(150, 980, 165):
+                draw.line((x, 280, x, 1650), fill=(215, 191, 145), width=6)
+            for y in range(400, 1650, 170):
+                draw.line((90, y, 990, y), fill=(215, 191, 145), width=6)
+            for x, y in ((300, 650), (700, 900), (460, 1300)):
+                draw.ellipse((x-40, y-40, x+40, y+40), fill=(82, 56, 37), outline=(231, 203, 157), width=8)
+
+        elif any(word in query for word in ("volcano", "vesuvius", "eruption", "lava", "ash", "pyroclastic")):
             # Eruption plume, volcanic cone, glowing lava and a Roman skyline.
             for cx, cy, radius in [(540, 420, 210), (390, 500, 150), (680, 520, 190),
                                    (500, 650, 190), (760, 690, 150)]:
@@ -341,7 +472,7 @@ class AssetManager:
                     draw.rectangle((wx, base_y-82, wx+8, base_y-56),
                                    fill=(225, 161, 75))
 
-        elif any(word in query for word in ("ruin", "archaeolog", "roman", "pompeii", "temple", "column", "mosaic")):
+        elif any(word in query for word in ("ruin", "roman", "temple", "column", "forum")):
             # Ancient stone colonnade with a ruined arch and masonry.
             stone = (151, 126, 91)
             dark = (57, 55, 52)
@@ -358,7 +489,7 @@ class AssetManager:
                 draw.polygon([(x, y), (x+25, y-12), (x+42, y+18)],
                              fill=(110, 93, 72))
 
-        elif any(word in query for word in ("map", "route", "navigation", "location", "atlantic")):
+        elif any(word in query for word in ("map", "route", "navigation", "location")):
             # Antique map with a plotted route and compass rose.
             draw.rectangle((85, 260, 995, 1580), fill=(178, 151, 108),
                            outline=(225, 204, 159), width=12)
@@ -601,6 +732,7 @@ class AssetManager:
         """Build each scene from licensed stock and/or user-controlled AI video."""
         print("🎞️ Building scene clips from licensed Commons media and self-hosted AI video...")
         video_pairs = []
+        used_sources = set()
         prefer_ai = self._prefer_ai_scenes()
         for scene in script_data:
             scene_id = scene["id"]
@@ -624,7 +756,7 @@ class AssetManager:
             for index, query in enumerate(queries):
                 if paths[index]:
                     continue
-                record = self.search_image(query)
+                record = self.search_image(query, exclude_urls=used_sources)
                 records[index] = record
                 if not record:
                     continue
@@ -636,6 +768,7 @@ class AssetManager:
                 if clip_path:
                     self._record_attribution(record)
                     paths[index] = clip_path
+                    used_sources.update({record.get('url', ''), record.get('page_url', '')})
 
             # When stock is missing, generate only those slots with the selected
             # ComfyUI workflow. Existing licensed images are retained.

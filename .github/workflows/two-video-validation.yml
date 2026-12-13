@@ -55,7 +55,18 @@ jobs:
               echo "::error::Video ${names[$i]} failed."
               failures=$((failures+1))
             else
-              ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json "assets/final/${names[$i]}"
+              video="assets/final/${names[$i]}"
+              ffprobe -v error -show_entries stream=codec_name,width,height,sample_rate -show_entries format=duration,size -of json "$video"
+              audio_rate=$(ffprobe -v error -select_streams a:0 -show_entries stream=sample_rate -of default=nw=1:nk=1 "$video")
+              if [ "$audio_rate" != "48000" ]; then
+                echo "::error::Expected 48 kHz audio, got ${audio_rate:-none}."
+                failures=$((failures+1))
+              fi
+              peak_db=$(ffmpeg -hide_banner -i "$video" -af volumedetect -f null - 2>&1 | awk -F': ' '/max_volume/ {print $2}' | awk '{print $1}')
+              if [ -z "$peak_db" ] || ! awk "BEGIN {exit !($peak_db <= -1.0)}"; then
+                echo "::error::AAC sample peak must be at or below -1.0 dBFS; got ${peak_db:-unknown}."
+                failures=$((failures+1))
+              fi
             fi
             echo "::endgroup::"
           done

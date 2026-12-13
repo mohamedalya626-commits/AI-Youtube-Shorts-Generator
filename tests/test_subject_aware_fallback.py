@@ -35,6 +35,34 @@ class SubjectAwareFallbackTests(unittest.TestCase):
         with Image.open(ship) as a, Image.open(volcano) as b:
             self.assertIsNotNone(ImageChops.difference(a, b).getbbox())
 
+    def test_mary_celeste_cabin_and_lifeboat_fallbacks_are_distinct(self):
+        ship = self.manager.render_fallback_image(
+            {"id": 5, "visual_1": "Mary Celeste sailing ship at sea"}, "ship-variant.png"
+        )
+        cabin = self.manager.render_fallback_image(
+            {"id": 6, "visual_1": "Mary Celeste captain cabin interior"}, "cabin.png"
+        )
+        lifeboat = self.manager.render_fallback_image(
+            {"id": 7, "visual_1": "Mary Celeste abandoned lifeboat davits"}, "lifeboat.png"
+        )
+        with Image.open(ship) as a, Image.open(cabin) as b, Image.open(lifeboat) as c:
+            self.assertIsNotNone(ImageChops.difference(a, b).getbbox())
+            self.assertIsNotNone(ImageChops.difference(b, c).getbbox())
+
+    def test_pompeii_fallbacks_distinguish_victims_from_eruption_and_ruins(self):
+        cast = self.manager.render_fallback_image(
+            {"id": 8, "visual_1": "Pompeii plaster casts victims 79 AD"}, "cast.png"
+        )
+        volcano = self.manager.render_fallback_image(
+            {"id": 9, "visual_1": "Mount Vesuvius eruption 79 AD"}, "eruption.png"
+        )
+        bakery = self.manager.render_fallback_image(
+            {"id": 10, "visual_1": "Pompeii thermopolium bakery counter"}, "bakery.png"
+        )
+        with Image.open(cast) as a, Image.open(volcano) as b, Image.open(bakery) as c:
+            self.assertIsNotNone(ImageChops.difference(a, b).getbbox())
+            self.assertIsNotNone(ImageChops.difference(b, c).getbbox())
+
     def test_graphic_clip_uses_image_renderer(self):
         self.manager.render_image_clip = lambda image, filename, duration=6, variant=0: (
             (image, filename, duration, variant)
