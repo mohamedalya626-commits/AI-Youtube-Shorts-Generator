@@ -5,6 +5,34 @@ from modules.asset_manager import AssetManager
 
 
 class WikimediaRelevanceTests(unittest.TestCase):
+    def test_search_skips_a_visual_already_used_in_this_video(self):
+        manager = AssetManager(job_id="duplicate-visual-test")
+        first_title = "File:Mary Celeste sailing ship A.jpg"
+        second_title = "File:Mary Celeste sailing ship B.jpg"
+        first_page_url = "https://commons.wikimedia.org/wiki/" + first_title.replace(" ", "_")
+        pages = []
+        for index, title in enumerate((first_title, second_title)):
+            pages.append({
+                "title": title,
+                "imageinfo": [{
+                    "mime": "image/jpeg",
+                    "thumburl": f"https://images.example/{index}.jpg",
+                    "extmetadata": {
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "ImageDescription": {"value": "Mary Celeste historic sailing ship"},
+                    },
+                }],
+            })
+        response = unittest.mock.Mock()
+        response.json.return_value = {"query": {"pages": pages}}
+        manager.session = unittest.mock.Mock()
+        manager.session.get.return_value = response
+
+        selected = manager.search_image(
+            "Mary Celeste sailing ship", exclude_urls={first_page_url}
+        )
+        self.assertEqual(selected["title"], second_title)
+
     def test_exact_subject_match_beats_unrelated_image(self):
         query = "Mary Celeste sailing ship"
         relevant_page = {"title": "File:Mary Celeste ship at sea.jpg"}
@@ -46,6 +74,42 @@ class WikimediaRelevanceTests(unittest.TestCase):
         query = "Pompeii Roman archaeological site"
         page = {"title": "File:Generic Italian woman portrait.jpg"}
         metadata = {"ImageDescription": {"value": "Portrait in Italy"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_modern_submarine_is_rejected_for_1872_sailing_ship(self):
+        query = "Mary Celeste 1872 19th century sailing ship cabin"
+        page = {"title": "File:USS Cod Captain's Cabin.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Interior of a World War II submarine cabin"},
+            "Categories": {"value": "USS Cod submarine ship interiors"},
+        }
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_generic_ocean_sunset_is_rejected_for_mary_celeste(self):
+        query = "Mary Celeste Atlantic Ocean 1872 19th century sailing ship"
+        page = {"title": "File:Sunset over a calm tropical ocean.jpg"}
+        metadata = {"ImageDescription": {"value": "Beautiful calm ocean at sunset"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_vesuvius_painting_is_valid_for_pompeii_eruption_scene(self):
+        query = "Mount Vesuvius eruption 79 AD Pompeii painting"
+        page = {"title": "File:Joseph Wright Vesuvius in eruption.jpg"}
+        metadata = {"ImageDescription": {"value": "Mount Vesuvius erupting near Naples"}}
+        self.assertTrue(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_wrong_named_volcano_is_rejected(self):
+        query = "Mount Vesuvius eruption 79 AD Pompeii"
+        page = {"title": "File:Mount Etna volcano crater.jpg"}
+        metadata = {"ImageDescription": {"value": "Mount Etna volcanic crater in Sicily"}}
+        self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
+
+    def test_modern_hms_warship_is_rejected_for_19th_century_scene(self):
+        query = "Atlantic 1872 19th century sailing vessel"
+        page = {"title": "File:HMS Edinburgh in Rough Weather MOD 45155256.jpg"}
+        metadata = {
+            "ImageDescription": {"value": "Royal Navy modern warship in rough weather"},
+            "Categories": {"value": "Royal Navy destroyers modern naval ships"},
+        }
         self.assertFalse(AssetManager._is_relevant_candidate(query, page, metadata))
 
     def test_generic_mood_terms_do_not_validate_a_portrait(self):

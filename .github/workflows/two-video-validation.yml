@@ -2,14 +2,6 @@ name: Validate Two Arabic Shorts
 run-name: Two-video Arabic validation • ${{ github.event_name }} • ${{ github.sha }}
 
 on:
-  push:
-    branches:
-      - "test/two-video-validation"
-      - "Main"
-      - "main"
-  pull_request:
-    branches:
-      - "Main"
   workflow_dispatch:
 
 permissions:
@@ -25,10 +17,17 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install FFmpeg and fonts
+      - name: Install FFmpeg and Arabic fonts
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core espeak-ng
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra espeak-ng
+          sudo fc-cache -f
+          ARABIC_FONT="$(fc-match -f '%{file}' 'Noto Naskh Arabic')"
+          test -f "$ARABIC_FONT"
+          echo "SUBTITLE_FONT=$ARABIC_FONT" >> "$GITHUB_ENV"
+          echo "Verified Arabic font: $ARABIC_FONT"
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -56,7 +55,18 @@ jobs:
               echo "::error::Video ${names[$i]} failed."
               failures=$((failures+1))
             else
-              ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of json "assets/final/${names[$i]}"
+              video="assets/final/${names[$i]}"
+              ffprobe -v error -show_entries stream=codec_name,width,height,sample_rate -show_entries format=duration,size -of json "$video"
+              audio_rate=$(ffprobe -v error -select_streams a:0 -show_entries stream=sample_rate -of default=nw=1:nk=1 "$video")
+              if [ "$audio_rate" != "48000" ]; then
+                echo "::error::Expected 48 kHz audio, got ${audio_rate:-none}."
+                failures=$((failures+1))
+              fi
+              peak_db=$(ffmpeg -hide_banner -i "$video" -af volumedetect -f null - 2>&1 | awk -F': ' '/max_volume/ {print $2}' | awk '{print $1}')
+              if [ -z "$peak_db" ] || ! awk "BEGIN {exit !($peak_db <= -1.0)}"; then
+                echo "::error::AAC sample peak must be at or below -1.0 dBFS; got ${peak_db:-unknown}."
+                failures=$((failures+1))
+              fi
             fi
             echo "::endgroup::"
           done
@@ -70,5 +80,5 @@ jobs:
           path: |
             assets/final/test-*.mp4
             assets/final/attributions/*.txt
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7

@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% block title %}AI Video Studio · AutoShorts{% endblock %}
+{% block body %}
+<style>
+  .nav { display:flex; justify-content:space-between; gap:12px; margin-bottom:18px; }
+  .nav a { color:var(--muted); text-decoration:none; font-size:.85rem; }
+  .health { display:flex; align-items:center; gap:9px; font-size:.9rem; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--err); }
+  textarea { min-height:230px; font: .82rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .muted { color:var(--muted); font-size:.82rem; }
+  .job { border-top:1px solid var(--line); padding:12px 0; }
+  .job:first-child { border-top:0; }
+  .job-title { display:flex; justify-content:space-between; gap:10px; }
+  .state { font-size:.78rem; color:var(--muted); }
+  .outputs video { width:100%; max-height:55vh; background:#000; border-radius:10px; margin-top:8px; }
+  .error { color:var(--err); white-space:pre-wrap; font-size:.85rem; }
+  .button-row { display:flex; gap:10px; }
+  .button-row button { flex:1; }
+  button.secondary { background:var(--panel-2); border:1px solid var(--line); color:var(--text); }
+</style>
+
+<div class="nav">
+  <a href="/">← AutoShorts</a>
+  <strong>AI Video Studio</strong>
+  <a href="/studio">Refresh</a>
+</div>
+
+<div class="card">
+  <h1>Self-hosted generation</h1>
+  <p class="sub">Connects to your own ComfyUI server. Generation limits depend on your GPU and installed model, not on vendor credits.</p>
+  <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">Checking ComfyUI…</span></div>
+  <div class="muted" id="deviceInfo"></div>
+  <button class="ghost" id="checkHealth">Check connection</button>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">Local scriptwriter (Ollama)</h2>
+  <p class="muted">Optional local LLM for scripts and YouTube metadata. Set LLM_PROVIDER=ollama and pull a model such as qwen2.5:3b to avoid remote Gemini request quotas.</p>
+  <div class="health"><span class="dot" id="llmDot"></span><span id="llmText">Checking local model server…</span></div>
+  <p class="muted" id="llmInfo"></p>
+  <button class="ghost" id="checkLlm">Check Ollama</button>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">Recommended first model: Wan 2.2 TI2V 5B</h2>
+  <p class="muted">Native ComfyUI template for text-to-video and image-to-video. Official ComfyUI guidance says it can fit 8 GB GPU VRAM with native offloading; actual speed and stability depend on the GPU and system RAM. The three model files need about 16.9 GB of disk space.</p>
+  <p><a style="color:var(--accent)" href="https://docs.comfy.org/tutorials/video/wan/wan2_2" target="_blank" rel="noopener noreferrer">Official setup guide</a> · <a style="color:var(--accent)" href="https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/video_wan2_2_5B_ti2v.json" target="_blank" rel="noopener noreferrer">Download workflow template</a></p>
+  <p class="muted">Load the template in ComfyUI first, verify it works there, then choose “Save (API Format)” and paste that JSON into this Studio.</p>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">Model registry</h2>
+  <p class="muted">Model metadata, capabilities and license notes. Check the exact weights and dependencies before commercial use.</p>
+  <div id="modelCatalog"><p class="muted">Loading model catalogue…</p></div>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">Local timeline editor</h2>
+  <p class="muted">Optional: MakeMyClip is a separate local editing engine, not a video-generation model. It provides a browser timeline, trimming, transitions, captions, reframing and undo/redo.</p>
+  <div class="health"><span class="dot" id="editorDot"></span><span id="editorText">Checking editor installation…</span></div>
+  <div class="button-row">
+    <button class="secondary" id="editorDoctor">Run setup check</button>
+    <button class="secondary" id="editorImport">Import latest Shorts render</button>
+    <button id="editorStart">Open timeline editor</button>
+  </div>
+  <p class="muted" id="editorInfo"></p>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">1. Save a ComfyUI workflow</h2>
+  <p class="muted">In ComfyUI choose “Save (API Format)”. Paste the JSON below. This first version accepts API-format workflows; it does not install model weights or custom nodes for you.</p>
+  <label for="referenceImage">Optional start image for image-to-video</label>
+  <input id="referenceImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+  <button class="secondary" id="uploadImage">Upload reference image to ComfyUI</button>
+  <p class="muted" id="imageInfo">After upload, use the returned filename in your workflow's LoadImage node.</p>
+  <div class="error" id="imageError"></div>
+  <label for="workflowFile">Or load an API workflow JSON file</label>
+  <input id="workflowFile" type="file" accept=".json,application/json">
+  <button class="secondary" id="loadWorkflowFile">Load file into editor</button>
+  <label for="workflowName">Workflow name</label>
+  <input id="workflowName" maxlength="64" placeholder="e.g. Wan 2.2 image to video">
+  <label for="workflowJson">API workflow JSON</label>
+  <textarea id="workflowJson" spellcheck="false" placeholder='{"1":{"class_type":"...","inputs":{}}}'></textarea>
+  <button id="saveWorkflow">Save workflow</button>
+  <div class="error" id="saveError"></div>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">2. Generate</h2>
+  <label for="workflowSelect">Saved workflow</label>
+  <select id="workflowSelect"><option value="">Loading workflows…</option></select>
+  <label for="promptNodeSelect">Positive prompt node for automatic scene generation</label>
+  <select id="promptNodeSelect"><option value="">Choose a saved workflow first</option></select>
+  <label style="text-transform:none;letter-spacing:0"><input id="preferAiScenes" type="checkbox" style="width:auto;margin-right:8px"> Prefer AI-generated shots even when licensed stock images are available</label>
+  <p class="muted" id="sceneGenerationInfo">Choose the positive CLIP text node from a text-to-video workflow. This setting lets the main Shorts pipeline generate AI shots when Commons has no suitable image.</p>
+  <button class="secondary" id="enableSceneGeneration">Use this workflow for automatic scene shots</button>
+  <div class="error" id="sceneGenerationError"></div>
+  <button id="runWorkflow">Run on my ComfyUI GPU</button>
+  <div class="error" id="runError"></div>
+</div>
+
+<div class="card">
+  <h2 style="font-size:1rem">3. Jobs and results</h2>
+  <div id="jobs"><p class="muted">No jobs yet.</p></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = async (url, options={}) => {
+  const response = await fetch(url, options);
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(data.error || ('Request failed: ' + response.status));
+  return data;
+};
+const escText = (el, value) => { el.textContent = value == null ? '' : String(value); };
+
+async function loadModels() {
+  const root=$('modelCatalog');
+  try {
+    const data=await api('/api/studio/models');
+    root.replaceChildren();
+    for (const model of (data.models || [])) {
+      const item=document.createElement('div'); item.className='job';
+      addText(item,'strong',model.name || model.id);
+      addText(item,'p',(model.provider || 'Provider')+' · '+(model.family || 'model')+' · '+(model.status || ''),'muted');
+      addText(item,'p','Capabilities: '+(model.capabilities || []).join(', '),'muted');
+      addText(item,'p','License: '+(model.license || 'Review required'),'muted');
+      if (model.commercial_use) addText(item,'p',model.commercial_use,'muted');
+      if (model.source_url) {
+        const link=document.createElement('a'); link.href=model.source_url; link.target='_blank'; link.rel='noopener noreferrer';
+        link.textContent='Model source'; link.style.color='var(--accent)'; item.append(link);
+      }
+      root.append(item);
+    }
+  } catch(e) { root.textContent=e.message; }
+}
+
+async function llmHealth() {
+  try {
+    const data=await api('/api/studio/llm/health');
+    $('llmDot').className='dot '+(data.ok && data.model_available ? 'ok' : 'bad');
+    escText($('llmText'), data.ok ? (data.model_available ? 'Ollama model ready' : 'Ollama server online; selected model not pulled') : 'Ollama unavailable');
+    escText($('llmInfo'), data.ok ? 'Selected: '+data.model+' · Installed: '+(data.installed_models || []).join(', ') : (data.error || ''));
+  } catch(e) { $('llmDot').className='dot bad'; escText($('llmText'),e.message); }
+}
+
+async function editorHealth() {
+  try {
+    const data = await api('/api/studio/editor/health');
+    $('editorDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('editorText'), data.ok ? 'MakeMyClip installed' : 'MakeMyClip not installed');
+    escText($('editorInfo'), data.install || data.workspace || '');
+  } catch (e) { $('editorDot').className='dot bad'; escText($('editorText'), e.message); }
+}
+
+async function editorDoctor() {
+  $('editorDoctor').disabled = true;
+  try {
+    const data = await api('/api/studio/editor/doctor', {method:'POST'});
+    escText($('editorInfo'), JSON.stringify(data.report || data, null, 2));
+    $('editorDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('editorText'), data.ok ? 'Editor setup check passed' : 'Editor setup needs attention');
+  } catch (e) { escText($('editorInfo'), e.message); }
+  finally { $('editorDoctor').disabled = false; }
+}
+
+async function editorImport() {
+  $('editorImport').disabled=true;
+  try {
+    const data=await api('/api/studio/editor/import-latest',{method:'POST'});
+    escText($('editorInfo'),'Imported '+data.count+' video into a new MakeMyClip project. Workspace: '+data.workspace);
+  } catch(e) { escText($('editorInfo'),e.message); }
+  finally { $('editorImport').disabled=false; }
+}
+
+async function editorStart() {
+  $('editorStart').disabled = true;
+  try {
+    const data = await api('/api/studio/editor/start', {method:'POST'});
+    const link = document.createElement('a');
+    link.href = data.url; link.target='_blank'; link.rel='noopener noreferrer';
+    link.textContent='Open MakeMyClip timeline';
+    $('editorInfo').replaceChildren(link);
+  } catch (e) { escText($('editorInfo'), e.message); }
+  finally { $('editorStart').disabled = false; }
+}
+
+async function health() {
+  $('healthDot').className = 'dot';
+  escText($('healthText'), 'Checking ComfyUI…');
+  try {
+    const data = await api('/api/studio/health');
+    $('healthDot').className = 'dot ' + (data.ok ? 'ok' : 'bad');
+    escText($('healthText'), data.ok ? 'ComfyUI connected' : 'ComfyUI unavailable');
+    const devices = data.system && data.system.devices;
+    escText($('deviceInfo'), devices ? devices.map(d => [d.name, d.vram_total ? Math.round(d.vram_total/1073741824)+' GB VRAM' : ''].filter(Boolean).join(' · ')).join(' | ') : (data.error || ''));
+  } catch (e) {
+    $('healthDot').className = 'dot bad';
+    escText($('healthText'), 'Connection check failed');
+    escText($('deviceInfo'), e.message);
+  }
+}
+
+async function workflows() {
+  const data = await api('/api/studio/workflows');
+  const select = $('workflowSelect');
+  select.replaceChildren();
+  if (!data.workflows.length) {
+    const option = document.createElement('option');
+    option.value = ''; option.textContent = 'No saved workflows yet';
+    select.append(option); return;
+  }
+  for (const item of data.workflows) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.name + ' (' + item.nodes + ' nodes)';
+    select.append(option);
+  }
+}
+
+async function workflowDetails() {
+  const id=$('workflowSelect').value;
+  const select=$('promptNodeSelect');
+  select.replaceChildren();
+  if (!id) { const o=document.createElement('option'); o.value=''; o.textContent='Choose a saved workflow first'; select.append(o); return; }
+  const data=await api('/api/studio/workflows/'+encodeURIComponent(id));
+  const candidates=data.prompt_candidates || [];
+  if (!candidates.length) {
+    const o=document.createElement('option'); o.value=''; o.textContent='No text prompt nodes found'; select.append(o); return;
+  }
+  for (const node of candidates) {
+    const option=document.createElement('option');
+    option.value=node.id;
+    const title=node.title ? ' — '+node.title : '';
+    option.textContent=node.id+' · '+node.class_type+title;
+    select.append(option);
+  }
+  const positive=candidates.find(n => /positive/i.test(n.title || ''));
+  if (positive) select.value=positive.id;
+}
+
+async function loadSceneGeneration() {
+  try {
+    const data=await api('/api/studio/scene-generation');
+    const s=data.settings || {};
+    $('preferAiScenes').checked = !!s.prefer_ai;
+    if (s.workflow_id) {
+      escText($('sceneGenerationInfo'),'Automatic scene generation is enabled with workflow "'+s.workflow_id+'", prompt node '+s.prompt_node_id+'. Missing stock visuals will be generated on your ComfyUI GPU.');
+      if ($('workflowSelect').value===s.workflow_id) $('promptNodeSelect').value=s.prompt_node_id;
+    }
+  } catch(e) { escText($('sceneGenerationInfo'),e.message); }
+}
+
+async function enableSceneGeneration() {
+  $('sceneGenerationError').textContent='';
+  const workflow_id=$('workflowSelect').value;
+  const prompt_node_id=$('promptNodeSelect').value;
+  if (!workflow_id || !prompt_node_id) { $('sceneGenerationError').textContent='Choose a workflow and its positive prompt node first.'; return; }
+  $('enableSceneGeneration').disabled=true;
+  try {
+    const data=await api('/api/studio/scene-generation',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({workflow_id,prompt_node_id,prompt_input:'text',prefer_ai:$('preferAiScenes').checked})
+    });
+    escText($('sceneGenerationInfo'),'Automatic AI scene generation enabled: '+data.settings.workflow_id+' / node '+data.settings.prompt_node_id+'. '+(data.settings.prefer_ai ? 'AI-first mode is on.' : 'Licensed stock is preferred; AI fills missing visuals.'));
+  } catch(e) { $('sceneGenerationError').textContent=e.message; }
+  finally { $('enableSceneGeneration').disabled=false; }
+}
+
+async function uploadImage() {
+  $('imageError').textContent='';
+  const file=$('referenceImage').files[0];
+  if (!file) { $('imageError').textContent='Choose an image first.'; return; }
+  if (file.size > 50*1024*1024) { $('imageError').textContent='Maximum image size is 50 MB.'; return; }
+  const body=new FormData(); body.append('image',file);
+  $('uploadImage').disabled=true;
+  try {
+    const data=await api('/api/studio/upload-image',{method:'POST',body});
+    const ref=data.image;
+    escText($('imageInfo'),'Uploaded to ComfyUI input: '+ref.name+(ref.subfolder ? ' (folder '+ref.subfolder+')' : '')+'. Set this filename in the LoadImage node, then save your API workflow.');
+  } catch(e) { $('imageError').textContent=e.message; }
+  finally { $('uploadImage').disabled=false; }
+}
+
+async function loadWorkflowFile() {
+  const file=$('workflowFile').files[0];
+  if (!file) { $('saveError').textContent='Choose a JSON workflow file first.'; return; }
+  if (file.size > 5*1024*1024) { $('saveError').textContent='Workflow file exceeds 5 MB.'; return; }
+  try {
+    const text=await file.text();
+    JSON.parse(text);
+    $('workflowJson').value=text;
+    $('workflowName').value=file.name.replace(/\.json$/i,'');
+    $('saveError').textContent='Workflow loaded. Review it, then save.';
+  } catch(e) { $('saveError').textContent='Invalid workflow JSON: '+e.message; }
+}
+
+async function saveWorkflow() {
+  $('saveError').textContent = '';
+  let workflow;
+  try { workflow = JSON.parse($('workflowJson').value); }
+  catch (e) { $('saveError').textContent = 'Invalid JSON: ' + e.message; return; }
+  try {
+    await api('/api/studio/workflows', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:$('workflowName').value, workflow})
+    });
+    $('workflowJson').value = '';
+    await workflows();
+    await workflowDetails();
+  } catch (e) { $('saveError').textContent = e.message; }
+}
+
+async function runWorkflow() {
+  $('runError').textContent = '';
+  const workflow_id = $('workflowSelect').value;
+  if (!workflow_id) { $('runError').textContent = 'Save or select a workflow first.'; return; }
+  $('runWorkflow').disabled = true;
+  try {
+    await api('/api/studio/jobs', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({workflow_id})
+    });
+    await jobs();
+  } catch (e) { $('runError').textContent = e.message; }
+  finally { $('runWorkflow').disabled = false; }
+}
+
+async function cancelJob(id) {
+  try { await api('/api/studio/jobs/' + encodeURIComponent(id) + '/cancel', {method:'POST'}); await jobs(); }
+  catch (e) { alert(e.message); }
+}
+
+function addText(parent, tag, text, className) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (className) el.className = className;
+  parent.append(el);
+  return el;
+}
+
+async function jobs() {
+  try {
+    const data = await api('/api/studio/jobs');
+    const root = $('jobs');
+    root.replaceChildren();
+    if (!data.jobs.length) { addText(root, 'p', 'No jobs yet.', 'muted'); return; }
+    for (const job of data.jobs) {
+      const card = document.createElement('div'); card.className='job';
+      const head = document.createElement('div'); head.className='job-title';
+      addText(head, 'strong', job.workflow_id || 'Workflow');
+      addText(head, 'span', job.state || 'unknown', 'state');
+      card.append(head);
+      addText(card, 'p', job.prompt_id + ' · ' + new Date(job.created_at).toLocaleString(), 'muted');
+      if (job.state === 'queued') {
+        const cancel = document.createElement('button'); cancel.className='ghost'; cancel.textContent='Remove from queue';
+        cancel.addEventListener('click', () => cancelJob(job.prompt_id)); card.append(cancel);
+      }
+      if (job.error) addText(card, 'p', job.error, 'error');
+      for (let i=0; i<(job.outputs || []).length; i++) {
+        const output=job.outputs[i];
+        const label = addText(card, 'p', output.filename + ' · ' + output.media_type, 'muted');
+        if (output.media_type === 'video') {
+          const video=document.createElement('video'); video.controls=true; video.preload='metadata';
+          video.src='/api/studio/jobs/'+encodeURIComponent(job.prompt_id)+'/outputs/'+i;
+          card.append(video);
+        } else {
+          const link=document.createElement('a'); link.href='/api/studio/jobs/'+encodeURIComponent(job.prompt_id)+'/outputs/'+i;
+          link.textContent='Open output'; link.style.color='var(--accent)'; card.append(link);
+        }
+      }
+      root.append(card);
+    }
+  } catch (e) { $('jobs').textContent = e.message; }
+}
+
+$('checkHealth').addEventListener('click', health);
+$('checkLlm').addEventListener('click', llmHealth);
+$('editorDoctor').addEventListener('click', editorDoctor);
+$('editorStart').addEventListener('click', editorStart);
+$('editorImport').addEventListener('click', editorImport);
+$('saveWorkflow').addEventListener('click', saveWorkflow);
+$('loadWorkflowFile').addEventListener('click', loadWorkflowFile);
+$('workflowSelect').addEventListener('change', () => workflowDetails().catch(e => $('sceneGenerationError').textContent=e.message));
+$('enableSceneGeneration').addEventListener('click', enableSceneGeneration);
+$('uploadImage').addEventListener('click', uploadImage);
+$('runWorkflow').addEventListener('click', runWorkflow);
+health(); llmHealth(); loadModels(); editorHealth(); workflows().then(() => { workflowDetails(); loadSceneGeneration(); }).catch(e => $('saveError').textContent=e.message); jobs();
+setInterval(() => { health(); jobs(); }, 6000);
+</script>
+{% endblock %}

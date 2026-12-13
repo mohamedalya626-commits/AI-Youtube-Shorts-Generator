@@ -7,11 +7,13 @@ download — so a short can be produced and saved from a phone.
     python webapp.py --host 0.0.0.0 --port 8000
 
 Set APP_PASSWORD to expose it beyond localhost. Without it the server refuses
-any host but 127.0.0.1: an open instance lets anyone burn your Gemini and
-Pexels quota.
+any host but 127.0.0.1. A public instance can expose private workflows, media,
+and access to your self-hosted GPU workers.
 """
 import argparse
+import json
 import os
+from pathlib import Path, PurePosixPath
 import secrets
 import subprocess
 import sys
@@ -20,8 +22,12 @@ from datetime import datetime
 from functools import wraps
 
 from dotenv import load_dotenv
-from flask import (Flask, abort, redirect, render_template, request,
-                   send_file, session, url_for)
+from flask import (Flask, Response, abort, redirect, render_template, request,
+                   send_file, session, stream_with_context, url_for)
+
+from modules.studio_service import StudioService, StudioValidationError
+from modules.editors import MakeMyClipEditor
+from modules.providers.ollama import OllamaClient
 
 load_dotenv()
 
@@ -122,6 +128,11 @@ class Job:
 
 
 job = Job()
+studio = StudioService(os.getenv("STUDIO_DATA_DIR", os.path.join(PROJECT_ROOT, "data", "studio")))
+editor = MakeMyClipEditor(
+    os.getenv("MAKEMYCLIP_WORKSPACE", os.path.join(PROJECT_ROOT, "data", "studio", "editor-workspace")),
+    import_root=os.getenv("MAKEMYCLIP_IMPORT_ROOT", os.path.join(PROJECT_ROOT, "assets", "final")),
+)
 
 
 def password_required(view):
@@ -253,6 +264,253 @@ def status():
     payload = job.snapshot()
     payload["videos"] = list_videos()
     return payload
+
+
+
+@app.route("/studio")
+@password_required
+def studio_page():
+    return render_template("studio.html")
+
+
+
+@app.route("/api/studio/editor/health")
+@password_required
+def studio_editor_health():
+    return editor.health()
+
+
+@app.route("/api/studio/editor/doctor", methods=["POST"])
+@password_required
+def studio_editor_doctor():
+    return editor.doctor()
+
+
+@app.route("/api/studio/editor/import-latest", methods=["POST"])
+@password_required
+def studio_editor_import_latest():
+    output_dir = os.path.join(PROJECT_ROOT, "assets", "final")
+    candidates = [
+        path for path in Path(output_dir).glob("*.mp4")
+        if path.is_file() and path.stat().st_size > 0
+    ]
+    if not candidates:
+        return {"ok": False, "error": "No rendered MP4 files are available in assets/final yet."}, 404
+    latest = max(candidates, key=lambda path: path.stat().st_mtime)
+    result = editor.import_media([str(latest)])
+    if not result.get("ok"):
+        return result, 400
+    return result, 201
+
+
+@app.route("/api/studio/editor/start", methods=["POST"])
+@password_required
+def studio_editor_start():
+    result = editor.start_ui()
+    if not result.get("ok"):
+        return result, 400
+    return result
+
+
+@app.route("/api/studio/models")
+@password_required
+def studio_models():
+    catalog_path = os.path.join(PROJECT_ROOT, "models", "catalog.json")
+    try:
+        with open(catalog_path, "r", encoding="utf-8") as handle:
+            catalog = json.load(handle)
+        return {"models": catalog.get("models", [])}
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}, 500
+
+
+@app.route("/api/studio/llm/health")
+@password_required
+def studio_llm_health():
+    return OllamaClient().health()
+
+
+@app.route("/api/studio/health")
+@password_required
+def studio_health():
+    return studio.client.health()
+
+
+@app.route("/api/studio/workflows", methods=["GET", "POST"])
+@password_required
+def studio_workflows():
+    if request.method == "GET":
+        return {"workflows": studio.list_workflows()}
+    payload = request.get_json(silent=True) or {}
+    try:
+        saved = studio.save_workflow(payload.get("name", ""), payload.get("workflow"))
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {"ok": True, "workflow": saved}, 201
+
+
+
+@app.route("/api/studio/upload-image", methods=["POST"])
+@password_required
+def studio_upload_image():
+    uploaded = request.files.get("image")
+    if uploaded is None or not uploaded.filename:
+        return {"ok": False, "error": "Choose an image file first."}, 400
+    try:
+        content = uploaded.stream.read(50 * 1024 * 1024 + 1)
+        if len(content) > 50 * 1024 * 1024:
+            return {"ok": False, "error": "Image exceeds the 50 MB upload limit."}, 413
+        result = studio.client.upload_image(uploaded.filename, content)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    except Exception as exc:
+        return {"ok": False, "error": f"ComfyUI image upload failed: {exc}"}, 502
+    return {"ok": True, "image": result}, 201
+
+
+@app.route("/api/studio/workflows/<workflow_id>")
+@password_required
+def studio_workflow_details(workflow_id):
+    try:
+        return studio.workflow_details(workflow_id)
+    except KeyError:
+        abort(404)
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+
+
+@app.route("/api/studio/scene-generation", methods=["GET", "POST"])
+@password_required
+def studio_scene_generation():
+    if request.method == "GET":
+        return {"settings": studio.scene_generation_settings()}
+    payload = request.get_json(silent=True) or {}
+    try:
+        settings = studio.set_scene_generation(
+            payload.get("workflow_id", ""),
+            payload.get("prompt_node_id", ""),
+            payload.get("prompt_input", "text"),
+            bool(payload.get("prefer_ai", False)),
+        )
+    except KeyError:
+        return {"ok": False, "error": "Saved workflow not found."}, 404
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {"ok": True, "settings": settings}
+
+
+@app.route("/api/studio/jobs", methods=["GET", "POST"])
+@password_required
+def studio_jobs():
+    if request.method == "GET":
+        return {"jobs": studio.list_jobs()}
+    payload = request.get_json(silent=True) or {}
+    workflow_id = payload.get("workflow_id")
+    if not isinstance(workflow_id, str) or not workflow_id.strip():
+        return {"ok": False, "error": "Choose a saved workflow first."}, 400
+    try:
+        result = studio.submit(workflow_id)
+    except KeyError:
+        return {"ok": False, "error": "Saved workflow not found."}, 404
+    except StudioValidationError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    except Exception as exc:
+        return {"ok": False, "error": f"ComfyUI submission failed: {exc}"}, 502
+    return {"ok": True, "job": result}, 202
+
+
+@app.route("/api/studio/jobs/<prompt_id>")
+@password_required
+def studio_job(prompt_id):
+    try:
+        return studio.get_job(prompt_id)
+    except KeyError:
+        abort(404)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}, 502
+
+
+@app.route("/api/studio/jobs/<prompt_id>/cancel", methods=["POST"])
+@password_required
+def studio_cancel_job(prompt_id):
+    try:
+        return {"ok": studio.cancel(prompt_id)}
+    except KeyError:
+        abort(404)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}, 502
+
+
+@app.route("/api/studio/jobs/<prompt_id>/outputs/<int:output_index>")
+@password_required
+def studio_output(prompt_id, output_index):
+    try:
+        job_data = studio.get_job(prompt_id)
+    except KeyError:
+        abort(404)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}, 502
+
+    outputs = job_data.get("outputs", [])
+    if output_index < 0 or output_index >= len(outputs):
+        abort(404)
+    item = outputs[output_index]
+    filename = item.get("filename", "")
+    if not filename or os.path.basename(filename) != filename:
+        abort(404)
+    subfolder = str(item.get("subfolder", "")).replace("\\", "/")
+    subfolder_parts = PurePosixPath(subfolder).parts
+    if subfolder.startswith("/") or any(part in ("..", ".") for part in subfolder_parts):
+        abort(404)
+    output_type = str(item.get("type", "output"))
+    if output_type not in {"output", "temp"}:
+        abort(404)
+    if item.get("media_type") not in {"video", "image", "audio"}:
+        abort(404)
+
+    try:
+        remote = studio.client.session.get(
+            studio.client._url("/view"),
+            params={
+                "filename": filename,
+                "subfolder": subfolder,
+                "type": output_type,
+            },
+            timeout=(10, 120),
+            stream=True,
+        )
+        remote.raise_for_status()
+    except Exception:
+        return {"ok": False, "error": "Could not retrieve the ComfyUI output."}, 502
+
+    content_length = remote.headers.get("Content-Length")
+    try:
+        declared_size = int(content_length) if content_length else None
+    except (TypeError, ValueError):
+        remote.close()
+        return {"ok": False, "error": "ComfyUI returned an invalid output size."}, 502
+    if declared_size is not None and declared_size > 1024 * 1024 * 1024:
+        remote.close()
+        return {"ok": False, "error": "Output exceeds the 1 GB preview limit."}, 413
+
+    def generate():
+        total = 0
+        try:
+            for chunk in remote.iter_content(chunk_size=1024 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > 1024 * 1024 * 1024:
+                    break
+                yield chunk
+        finally:
+            remote.close()
+
+    mime = remote.headers.get("Content-Type", "application/octet-stream")
+    if not (mime.startswith("video/") or mime.startswith("image/") or mime.startswith("audio/")):
+        mime = "application/octet-stream"
+    headers = {"Content-Length": str(declared_size)} if declared_size is not None else {}
+    return Response(stream_with_context(generate()), mimetype=mime, headers=headers)
 
 
 @app.route("/videos/<path:name>")

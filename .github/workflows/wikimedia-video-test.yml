@@ -2,17 +2,6 @@ name: Generate 9 Arabic Shorts
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "Main"
-      - "main"
-      - "feature/**"
-      - "fix/**"
-  pull_request:
-    branches:
-      - "feature/**"
-      - "Main"
-      - "main"
 
 permissions:
   contents: read

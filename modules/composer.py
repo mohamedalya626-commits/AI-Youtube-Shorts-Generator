@@ -1,6 +1,7 @@
 import os
 import random
 import ffmpeg
+from PIL import Image, ImageDraw, ImageFont
 
 class Composer:
     def __init__(self, job_id=None):
@@ -20,56 +21,146 @@ class Composer:
         except:
             return 0.0
 
-    def _subtitle_filter(self, video_stream, scene):
-        """Burn readable, shaped Arabic captions into each scene."""
-        caption = str(scene.get('text', '')).strip()
+    @staticmethod
+    def _normalize_final_audio(audio_stream):
+        """Apply loudness normalization and a true-peak safety limiter before AAC."""
+        target_lufs = float(os.getenv("AUDIO_TARGET_LUFS", "-14"))
+        true_peak = float(os.getenv("AUDIO_TRUE_PEAK", "-1.5"))
+        limiter_level = float(os.getenv("AUDIO_LIMITER_LEVEL", "0.82"))
+        if not 0.1 <= limiter_level <= 1.0:
+            raise ValueError("AUDIO_LIMITER_LEVEL must be between 0.1 and 1.0.")
+        normalized = ffmpeg.filter(
+            audio_stream, "loudnorm", I=target_lufs, TP=true_peak, LRA=11
+        )
+        return ffmpeg.filter(
+            normalized, "alimiter", limit=limiter_level,
+            attack=5, release=50, level=0
+        )
+
+    @staticmethod
+    def _resolve_subtitle_font():
+        """Choose an Arabic-capable font; Pillow RAQM handles shaping and bidi."""
+        configured = os.getenv("SUBTITLE_FONT")
+        candidates = [
+            configured,
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+            "/usr/share/fonts/opentype/fonts-hosny-amiri/Amiri-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        for path in candidates:
+            if path and os.path.isfile(path):
+                return path
+        raise RuntimeError(
+            "No Arabic-capable subtitle font found. Install fonts-noto-core "
+            "or set SUBTITLE_FONT to an Arabic font file."
+        )
+
+    @staticmethod
+    def _shape_caption_line(line):
+        """Keep logical Unicode order; RAQM performs Arabic shaping and bidi."""
+        return str(line)
+
+    @staticmethod
+    def _caption_width(draw, text, font):
+        box = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
+        return box[2] - box[0]
+
+    def _render_caption_image(self, scene):
+        """Render legible RTL captions with measured wrapping and RAQM."""
+        from PIL import features
+
+        caption = str(scene.get("text", "")).strip()
         if not caption:
-            return video_stream
+            return None
+        if not features.check("raqm"):
+            raise RuntimeError(
+                "Pillow lacks libraqm; Arabic caption shaping is unavailable. "
+                "Install a Pillow build with RAQM support."
+            )
 
-        # Keep captions to two short lines for a 9:16 mobile frame.
-        words = caption.split()
-        lines = []
-        current = ""
-        for word in words:
-            candidate = f"{current} {word}".strip()
-            if len(candidate) > 34 and current:
+        font_path = self._resolve_subtitle_font()
+        canvas = Image.new("RGBA", (1080, 500), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(canvas)
+        max_text_width = 940
+        chosen = None
+
+        for font_size in (50, 46, 42, 38, 34, 30):
+            font = ImageFont.truetype(font_path, font_size, layout_engine=ImageFont.Layout.RAQM)
+            lines, current = [], ""
+            for word in caption.split():
+                candidate = f"{current} {word}".strip()
+                if current and self._caption_width(draw, candidate, font) > max_text_width:
+                    lines.append(current)
+                    current = word
+                else:
+                    current = candidate
+            if current:
                 lines.append(current)
-                current = word
-            else:
-                current = candidate
-        if current:
-            lines.append(current)
-        # Keep every spoken word visible; reduce font size for unusually long scenes.
-        caption_font_size = 52 if len(lines) <= 2 else (46 if len(lines) <= 4 else 40)
 
-        subtitle_name = f"caption_{scene.get('id', 'scene')}.txt"
-        subtitle_path = os.path.join(self.temp_dir, subtitle_name)
-        with open(subtitle_path, "w", encoding="utf-8") as caption_file:
-            caption_file.write("\n".join(lines))
+            metrics = [
+                draw.textbbox((0, 0), line, font=font, direction="rtl", language="ar")
+                for line in lines
+            ]
+            heights = [max(1, box[3] - box[1]) for box in metrics]
+            text_height = sum(heights) + 10 * max(0, len(lines) - 1)
+            if text_height <= 420 and all(self._caption_width(draw, line, font) <= max_text_width for line in lines):
+                chosen = (font, lines, metrics, heights, text_height)
+                break
 
-        # A relative forward-slash path avoids FFmpeg's Windows drive-colon parsing.
-        subtitle_ref = os.path.relpath(subtitle_path, os.getcwd()).replace("\\", "/")
-        font_path = os.getenv("SUBTITLE_FONT") or "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
-        options = {
-            "textfile": subtitle_ref,
-            "fontsize": caption_font_size,
-            "fontcolor": "white",
-            "borderw": 4,
-            "bordercolor": "black@0.95",
-            "box": 1,
-            "boxcolor": "black@0.52",
-            "boxborderw": 22,
-            "x": "(w-text_w)/2",
-            "y": "h-text_h-230",
-            "line_spacing": 10,
-            "fix_bounds": 1,
-            "text_shaping": 1,
-        }
-        if os.path.isfile(font_path):
-            options["fontfile"] = font_path
-        else:
-            options["font"] = "Arial"
-        return ffmpeg.filter(video_stream, "drawtext", **options)
+        if chosen is None:
+            raise RuntimeError("Arabic caption could not fit into the safe subtitle area.")
+
+        font, lines, metrics, heights, text_height = chosen
+        box_width = min(1020, max(self._caption_width(draw, line, font) for line in lines) + 64)
+        box_height = min(470, text_height + 48)
+        box_x = (1080 - box_width) // 2
+        box_y = (500 - box_height) // 2
+        draw.rounded_rectangle(
+            (box_x, box_y, box_x + box_width, box_y + box_height),
+            radius=22,
+            fill=(0, 0, 0, 188),
+            outline=(255, 255, 255, 55),
+            width=2,
+        )
+
+        y = box_y + (box_height - text_height) // 2
+        for line, bbox, height in zip(lines, metrics, heights):
+            line_width = bbox[2] - bbox[0]
+            x = (1080 - line_width) // 2
+            draw.text(
+                (x, y - bbox[1]),
+                line,
+                font=font,
+                fill=(255, 255, 255, 255),
+                stroke_width=1,
+                stroke_fill=(0, 0, 0, 220),
+                direction="rtl",
+                language="ar",
+            )
+            y += height + 10
+
+        image_path = os.path.join(self.temp_dir, f"caption_{scene.get('id', 'scene')}.png")
+        canvas.save(image_path, format="PNG", optimize=True)
+        return image_path
+
+    def _subtitle_filter(self, video_stream, scene):
+        """Overlay a pre-shaped transparent PNG caption onto the video."""
+        image_path = self._render_caption_image(scene)
+        if not image_path:
+            return video_stream
+        duration = max(0.5, float(scene.get("duration", 6)) + 1.0)
+        caption_stream = ffmpeg.input(
+            image_path, loop=1, framerate=30, t=duration
+        ).video
+        return ffmpeg.overlay(
+            video_stream,
+            caption_stream,
+            x=0,
+            y="H-h-150",
+            eof_action="repeat",
+            shortest=1,
+        )
 
     def process_scene(self, scene, video_pair, is_avatar=False):
         """
@@ -151,6 +242,7 @@ class Composer:
                 output_path, 
                 vcodec='libx264', 
                 acodec='aac', 
+                ar=48000,
                 pix_fmt='yuv420p',
                 shortest=None
             )
@@ -173,7 +265,14 @@ class Composer:
         avatar_indices = []
         
         # Only inject if we have enough scenes (need at least 4 scenes to safely pick 2 middle ones)
-        if len(script_data) >= 4 and os.path.exists(self.avatar_path):
+        # Documentary footage must not receive a random generic avatar: it can
+        # contradict the narration (e.g. a modern woman in a Pompeii short).
+        # Avatar injection is now an explicit opt-in for formats that need it.
+        if (
+            os.getenv("ENABLE_AVATAR", "0").strip().lower() in {"1", "true", "yes"}
+            and len(script_data) >= 4
+            and os.path.exists(self.avatar_path)
+        ):
             valid_range = list(range(1, len(script_data) - 1)) # All valid middle indices
             
             # Pick 2 unique indices if possible, otherwise just 1
@@ -255,6 +354,32 @@ class Composer:
             
             current_dur = (current_dur + next_dur) - trans_dur
 
+        # Optional locally licensed music bed. Voice stays primary and the
+        # music is ducked automatically while narration is active.
+        music_path = os.getenv("BACKGROUND_MUSIC_FILE", "").strip()
+        if music_path and os.path.isfile(music_path):
+            music_gain = float(os.getenv("BACKGROUND_MUSIC_GAIN", "0.12"))
+            music_stream = ffmpeg.input(music_path, stream_loop=-1).audio
+            music_stream = ffmpeg.filter(music_stream, "atrim", duration=current_dur)
+            music_stream = ffmpeg.filter(music_stream, "volume", music_gain)
+            music_stream = ffmpeg.filter(music_stream, "afade", t="in", st=0, d=1)
+            music_stream = ffmpeg.filter(
+                music_stream, "afade", t="out",
+                st=max(0.0, current_dur - 2.0), d=min(2.0, current_dur)
+            )
+            ducked_music = ffmpeg.filter(
+                [music_stream, a_stream], "sidechaincompress",
+                threshold=0.03, ratio=8, attack=20, release=600
+            )
+            a_stream = ffmpeg.filter(
+                [a_stream, ducked_music], "amix",
+                inputs=2, duration="first", dropout_transition=2
+            )
+            print("🎵 Added local background music with voice ducking.")
+
+        # Normalize final narration, then leave headroom for AAC true-peak overshoot.
+        a_stream = self._normalize_final_audio(a_stream)
+
         try:
             runner = ffmpeg.output(
                 v_stream, 
@@ -262,6 +387,7 @@ class Composer:
                 output_path, 
                 vcodec='libx264',   # Standard H.264 video
                 acodec='aac',       # Standard AAC audio
+                ar=48000,           # Standard delivery sample rate
                 pix_fmt='yuv420p',  # 🔥 FIX 1: Windows compatibility
                 movflags='faststart', # 🔥 FIX 2: Corruption fix
                 preset='medium' 

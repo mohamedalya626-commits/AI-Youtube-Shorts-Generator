@@ -9,6 +9,8 @@ services:
       # to start otherwise, and gunicorn binds 0.0.0.0 here.
       APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?set FLASK_SECRET_KEY in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # Bound to loopback: put Caddy or a Cloudflare Tunnel in front rather than
       # exposing this directly. Change to "8000:8000" only if you mean to.
@@ -17,6 +19,8 @@ services:
       # Finished videos survive a rebuild. uid 10001 matches the image's user.
       - ./assets/final:/app/assets/final
       - ./assets/avatar:/app/assets/avatar:ro
+      - ./assets/work:/app/assets/work
+      - ./data/studio:/app/data/studio
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/login').status==200 else 1)\""]
       interval: 30s
