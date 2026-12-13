@@ -438,7 +438,7 @@ def studio_output(prompt_id, output_index):
     filename = item.get("filename", "")
     if not filename or os.path.basename(filename) != filename:
         abort(404)
-    subfolder = str(item.get("subfolder", "")).replace("\\\\", "/")
+    subfolder = str(item.get("subfolder", "")).replace("\\", "/")
     subfolder_parts = PurePosixPath(subfolder).parts
     if subfolder.startswith("/") or any(part in ("..", ".") for part in subfolder_parts):
         abort(404)
