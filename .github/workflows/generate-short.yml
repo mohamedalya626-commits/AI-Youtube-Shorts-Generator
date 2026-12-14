@@ -73,7 +73,7 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           # Passed as env rather than interpolated into the script, so a topic
           # containing shell metacharacters cannot break out of the command.
-          INPUT_TOPIC: ${{ inputs.topic || 'Wu Zetian: from imperial concubine to the only woman emperor of China' }}
+          INPUT_TOPIC: "${{ inputs.topic || 'Wu Zetian: from imperial concubine to the only woman emperor of China' }}"
           INPUT_RUNS: ${{ inputs.runs || '1' }}
           INPUT_VOICE: ${{ inputs.voice || 'ar-SA-ZariyahNeural' }}
           INPUT_LANG: ar
