@@ -29,6 +29,35 @@ jobs:
       - name: Verify GLB export
         run: |
           find assets/characters/wu_zetian -type f -name '*.glb' -print -quit | grep -q .
+      - name: Render animated palace scene
+        run: |
+          ASSET="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
+          mkdir -p renders
+          cat > renders/render.json <<EOF
+          {
+            "character": "$ASSET",
+            "output": "renders/wu_zetian_palace_walk.mp4",
+            "action": "Walk",
+            "width": 1280,
+            "height": 720,
+            "fps": 24,
+            "frames": 120,
+            "resolution_percentage": 70,
+            "camera_distance": 7.5,
+            "camera_x": 2.2,
+            "camera_z": 1.0,
+            "lens_mm": 48
+          }
+          EOF
+          blender --background --factory-startup --python modules/three_d/blender_scene.py -- renders/render.json
+          test -s renders/wu_zetian_palace_walk.mp4
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: wu-zetian-palace-scene-mp4
+          path: renders/wu_zetian_palace_walk.mp4
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload character bundle
         uses: actions/upload-artifact@v4
         with:
