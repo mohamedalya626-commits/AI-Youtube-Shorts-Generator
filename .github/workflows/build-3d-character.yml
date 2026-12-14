@@ -29,6 +29,10 @@ jobs:
       - name: Verify GLB export
         run: |
           find assets/characters/wu_zetian -type f -name '*.glb' -print -quit | grep -q .
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
       - name: Render animated palace scene
         run: |
           ASSET="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
