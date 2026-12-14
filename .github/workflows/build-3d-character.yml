@@ -54,17 +54,7 @@ jobs:
 
       - name: Verify generated character files
         run: |
-          find assets/characters/wu_zetian -type f | grep -Eq '\\.(glb|fbx|zip)
-          find assets/characters/wu_zetian -maxdepth 2 -type f -printf '%p %s bytes\\n'
-
-      - name: Upload 3D character bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: wu-zetian-rigged-3d-character
-          path: assets/characters/wu_zetian/
-          if-no-files-found: error
-          retention-days: 30
-
+          find assets/characters/wu_zetian -type f | grep -Eq '\.(glb|fbx|zip)$'
           find assets/characters/wu_zetian -maxdepth 2 -type f -printf '%p %s bytes\\n'
 
       - name: Upload 3D character bundle
