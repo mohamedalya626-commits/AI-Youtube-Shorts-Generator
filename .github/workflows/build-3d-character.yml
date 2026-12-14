@@ -10,7 +10,7 @@ permissions:
 jobs:
   build-character:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
       CHARACTER_DETAIL: ${{ inputs.detail || 'high' }}
@@ -31,8 +31,9 @@ jobs:
           find assets/characters/wu_zetian -type f -name '*.glb' -print -quit | grep -q .
       - name: Install Blender
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends blender python3-numpy
+          blender --background --factory-startup --python-expr "import bpy, numpy; print('BLENDER_NUMPY_OK', bpy.app.version_string, numpy.__version__)"
       - name: Render animated palace scene
         run: |
           ASSET="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
