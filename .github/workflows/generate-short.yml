@@ -1,6 +1,9 @@
 name: Generate Short
 
 on:
+  push:
+    paths:
+      - ".github/workflows/generate-short.yml"
   schedule:
     # 09:00 UTC daily
     - cron: "0 9 * * *"
@@ -18,7 +21,7 @@ on:
       voice:
         description: "edge-tts voice"
         required: false
-        default: "en-US-AvaNeural"
+        default: "ar-SA-ZariyahNeural"
         type: string
       upload:
         description: "Upload the result to YouTube"
@@ -70,16 +73,17 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           # Passed as env rather than interpolated into the script, so a topic
           # containing shell metacharacters cannot break out of the command.
-          INPUT_TOPIC: ${{ inputs.topic }}
+          INPUT_TOPIC: ${{ inputs.topic || 'Wu Zetian: from imperial concubine to the only woman emperor of China' }}
           INPUT_RUNS: ${{ inputs.runs || '1' }}
-          INPUT_VOICE: ${{ inputs.voice || 'en-US-AvaNeural' }}
+          INPUT_VOICE: ${{ inputs.voice || 'ar-SA-ZariyahNeural' }}
+          INPUT_LANG: ar
           INPUT_UPLOAD: ${{ inputs.upload }}
           INPUT_PRIVACY: ${{ inputs.privacy || 'private' }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
-          ARGS=(--runs "$INPUT_RUNS" --voice "$INPUT_VOICE")
+          ARGS=(--runs "$INPUT_RUNS" --lang "$INPUT_LANG" --voice "$INPUT_VOICE")
           if [ -n "$INPUT_TOPIC" ]; then
             ARGS+=(--topic "$INPUT_TOPIC")
           fi
