@@ -1,63 +1,35 @@
 name: Build Wu Zetian 3D Character
-
 on:
   workflow_dispatch:
-    inputs:
-      detail:
-        description: Character mesh detail
-        required: true
-        default: high
-        type: choice
-        options:
-          - low
-          - medium
-          - high
   push:
     paths:
       - "characters/wu_zetian.ara-character.json"
       - ".github/workflows/build-3d-character.yml"
-
 permissions:
   contents: read
-
 jobs:
   build-character:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      ARA3D_VERSION: "0.28.0"
       ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
       CHARACTER_DETAIL: ${{ inputs.detail || 'high' }}
     steps:
-      - name: Check out project
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Cache CC0 character data
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: .ara3d-cache
-          key: ara3d-data-${{ env.ARA3D_VERSION }}
-
+          key: ara3d-data-0.28.0
       - name: Generate rigged animated character
         run: |
-          npx --yes "ara3d@${ARA3D_VERSION}" export \
-            --params characters/wu_zetian.ara-character.json \
-            --formats glb,fbx,zip \
-            --animations locomotion \
-            --detail "${CHARACTER_DETAIL}" \
-            --out assets/characters/wu_zetian
-
-      - name: Verify generated character files
+          npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb,fbx,zip --animations locomotion --detail "$CHARACTER_DETAIL" --out assets/characters/wu_zetian
+      - name: Verify GLB export
         run: |
-          find assets/characters/wu_zetian -type f | grep -Eq '\.(glb|fbx|zip)$'
-          find assets/characters/wu_zetian -maxdepth 2 -type f -printf '%p %s bytes\\n'
-
-      - name: Upload 3D character bundle
+          find assets/characters/wu_zetian -type f -name '*.glb' -print -quit | grep -q .
+      - name: Upload character bundle
         uses: actions/upload-artifact@v4
         with:
           name: wu-zetian-rigged-3d-character
