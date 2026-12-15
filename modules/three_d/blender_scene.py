@@ -1,5 +1,5 @@
 """Blender-side scene builder; executed inside Blender."""
-import json, sys
+import json, sys, subprocess
 from pathlib import Path
 import bpy
 
@@ -87,10 +87,24 @@ def main():
         scene.render.engine = "CYCLES"
     scene.render.resolution_x=int(cfg.get("width",1080)); scene.render.resolution_y=int(cfg.get("height",1920)); scene.render.resolution_percentage=100
     scene.render.fps=int(cfg.get("fps",30)); scene.frame_start=int(cfg.get("start_frame",1)); scene.frame_end=scene.frame_start+int(cfg.get("frames",150))-1
-    scene.render.image_settings.file_format="FFMPEG"; scene.render.ffmpeg.format="MPEG4"; scene.render.ffmpeg.codec="H264"
-    scene.render.ffmpeg.constant_rate_factor="MEDIUM"; scene.render.filepath=str(Path(cfg["output"]).resolve())
+    # Render PNG frames because some distro Blender builds omit FFmpeg support.
+    output=Path(cfg["output"]).resolve()
+    output.parent.mkdir(parents=True,exist_ok=True)
+    frames_dir=output.parent/"frames"
+    frames_dir.mkdir(parents=True,exist_ok=True)
+    for old_frame in frames_dir.glob("frame_*.png"): old_frame.unlink()
+    scene.render.image_settings.file_format="PNG"
+    scene.render.image_settings.color_mode="RGB"
+    scene.render.filepath=str(frames_dir/"frame_")
     scene.world.color=(0.055,0.035,0.02); scene.view_settings.view_transform="AgX"
     scene.render.resolution_percentage=int(cfg.get("resolution_percentage",70))
     scene.frame_set(scene.frame_start); bpy.ops.render.render(animation=True)
+    ffmpeg=cfg.get("ffmpeg","ffmpeg")
+    command=[ffmpeg,"-y","-framerate",str(scene.render.fps),"-start_number",str(scene.frame_start),
+             "-i",str(frames_dir/"frame_%04d.png"),"-c:v","libx264","-preset","veryfast",
+             "-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(output)]
+    subprocess.run(command,check=True)
+    if not output.is_file() or output.stat().st_size==0:
+        raise RuntimeError("FFmpeg did not produce a valid MP4 file.")
 
 if __name__=="__main__": main()
