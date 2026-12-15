@@ -1,0 +1,29 @@
+name: Series Platform Core Tests
+
+on:
+  push:
+    branches: ["feature/series-platform-foundation"]
+    paths:
+      - "modules/series_platform/**"
+      - "tests/test_series_platform_core.py"
+      - ".github/workflows/series-platform-tests.yml"
+  pull_request:
+    paths:
+      - "modules/series_platform/**"
+      - "tests/test_series_platform_core.py"
+      - ".github/workflows/series-platform-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run series platform unit tests
+        run: python -m unittest tests.test_series_platform_core -v
