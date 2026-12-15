@@ -78,8 +78,13 @@ def main():
         data=bpy.data.lights.new(name,type="AREA"); data.energy=power; data.shape="DISK"; data.size=size
         lamp=bpy.data.objects.new(name,data); scene.collection.objects.link(lamp)
         lamp.location=(center[0]+offset[0],center[1]+offset[1],center[2]+offset[2]); aim_at(lamp,center)
-    engines={item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}\n    engines={item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
-    scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else ("BLENDER_EEVEE" if "BLENDER_EEVEE" in engines else "CYCLES") if "BLENDER_EEVEE_NEXT" in engines else ("BLENDER_EEVEE" if "BLENDER_EEVEE" in engines else "CYCLES")
+    engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+    if "BLENDER_EEVEE_NEXT" in engines:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in engines:
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
     scene.render.resolution_x=int(cfg.get("width",1080)); scene.render.resolution_y=int(cfg.get("height",1920)); scene.render.resolution_percentage=100
     scene.render.fps=int(cfg.get("fps",30)); scene.frame_start=int(cfg.get("start_frame",1)); scene.frame_end=scene.frame_start+int(cfg.get("frames",150))-1
     scene.render.image_settings.file_format="FFMPEG"; scene.render.ffmpeg.format="MPEG4"; scene.render.ffmpeg.codec="H264"
