@@ -137,3 +137,45 @@ This record makes it possible to reproduce, compare, debug, and improve generati
 ## 9. Non-negotiable rule
 
 The platform must serve the story the user chose. It must be equally capable of producing a believable modern city drama, a historical imperial saga, and an overpowered action/fantasy series. The system must never assume the genre from a previous project or from a default character preset. Every new series starts by loading or creating its own Series Bible, and every prompt is built from that series' canon.
+
+
+## 10. Mandatory three-question pre-generation confirmation
+
+Before sending any character-generation request to Ara 3D (or another 3D generator), the platform's production assistant/orchestrator must stop and ask the user exactly three confirmation questions, one at a time. No generation request may be submitted until all three stages are explicitly approved.
+
+### Question 1 — Description and scenario match
+Show the complete proposed character description and the relevant scenario/series context. Ask:
+
+**"Are you sure this character description matches the scenario, world, genre, time period, and events of the script?"**
+
+The user must be able to approve, correct, or reject the description. If corrected, rebuild and show the revised description; do not advance using the old version.
+
+### Question 2 — Suitability for the role
+Show the character's proposed appearance, personality, abilities, equipment, and role in the story. Ask:
+
+**"Is this character suitable for the role they are supposed to play in the story?"**
+
+The review must consider the character's age range, visual identity, costume, personality, skills/powers, status, and relationship to the story. If the character is an overpowered protagonist, verify that the proposed abilities and visual effects match the established power system and progression. If the character is modern, historical, fantasy, or science-fiction, verify that the design belongs to that selected world.
+
+The user must be able to approve, request changes, or reject it. Changes require the assistant to revise the character brief and repeat the relevant confirmation stages.
+
+### Question 3 — Final authorization to generate
+After the first two approvals, show a concise final summary of:
+- The approved character description.
+- The role and scenario fit.
+- The exact generator and generation task.
+- Any important limitations or known uncertainties.
+
+Then ask:
+
+**"Are you fully sure this is the final approved version and want me to start 3D generation now? If yes, reply: OK."**
+
+Only an explicit **OK** to this final question authorizes the platform to submit the generation request. Silence, ambiguous replies, or approval of an earlier question do not count as final authorization.
+
+### Enforcement rules
+- Ask all three questions in order; do not combine them into one large confirmation form.
+- Do not auto-answer on the user's behalf, assume consent, or bypass a question because the assistant believes the prompt is good.
+- Any material change to the prompt, character identity, role, scenario, reference image, or generation settings after approval invalidates the affected approvals. Show the revised version and obtain confirmation again.
+- Save the exact approved prompt, user decisions, and final authorization with the generation record.
+- If the user says no, asks for changes, or expresses uncertainty, stop generation and return to editing.
+- The three questions are a mandatory platform-level approval gate before calling Ara 3D. Ara 3D's CLI does not itself provide this conversational approval workflow; the platform/orchestrator must implement it around the generator call.
