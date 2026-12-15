@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "characters": {
+    "wu_zetian": {
+      "id": "wu_zetian",
+      "name": "Wu Zetian",
+      "aliases": ["Empress Wu"],
+      "identity": {
+        "appearance_prompt": "Approved first-draft generated female Tang-inspired empress. Preserve the same face, hairstyle, body proportions, costume silhouette and palette across every shot. This is a fictionalized visual draft, not a historically verified likeness.",
+        "seed": null,
+        "reference_images": [],
+        "approval_status": "preview_generated_pending_user_approval"
+      },
+      "assets": {
+        "model": null,
+        "profile": "characters/wu_zetian.ara-character.json",
+        "source": "Ara 3D Gen CLI",
+        "artifact_status": "generated_in_workflow_artifact_not_yet_imported"
+      },
+      "rig": {
+        "format": "glb",
+        "skeleton": "ara3d",
+        "status": "generated"
+      },
+      "animations": {
+        "walk": "Walk",
+        "slouch_walk": "Slouch walk",
+        "model_walk": "Model walk",
+        "run": "Run",
+        "walk_backwards": "Walk backwards",
+        "strafe_left": "Strafe left",
+        "strafe_right": "Strafe right",
+        "run_leaning_left": "Run leaning left",
+        "run_leaning_right": "Run leaning right"
+      },
+      "voice": {
+        "language": "zh-CN",
+        "profile_id": null,
+        "status": "not_assigned"
+      },
+      "metadata": {
+        "role": "lead",
+        "series_id": "tang_palace_test",
+        "notes": "Initial cast entry. Do not treat the preview as final approval."
+      }
+    }
+  }
+}
