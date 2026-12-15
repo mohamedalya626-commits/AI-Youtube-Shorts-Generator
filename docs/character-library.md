@@ -61,3 +61,8 @@ print(library.asset_status("wu_zetian"))
 - Reuse one approved rig/model across shots; select actions by logical animation name.
 - Add a Colab worker adapter for GPU-heavy generation/render tasks. The registry stays
   cloud-neutral and does not depend on an active notebook session.
+
+
+## CI validation
+The repository Python checks run on pushes to `channel1/**`; the character registry
+unit tests are included in the standard unittest discovery suite.
