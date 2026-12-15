@@ -1,0 +1,49 @@
+name: Wu Zetian Character Preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/preview-character.yml"
+      - "modules/three_d/preview_character.py"
+      - "characters/wu_zetian.ara-character.json"
+permissions:
+  contents: read
+jobs:
+  preview-character:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: .ara3d-cache
+          key: ara3d-data-0.28.0
+      - name: Generate rigged character
+        run: |
+          npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb --animations locomotion --detail medium --out assets/characters/wu_zetian
+          GLB="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
+          test -n "$GLB"
+          echo "CHARACTER_GLB=$GLB" >> "$GITHUB_ENV"
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends blender python3-numpy libegl1 libgl1
+          blender --background --factory-startup --python-expr "import bpy, numpy; print('BLENDER_NUMPY_OK', bpy.app.version_string, numpy.__version__)"
+      - name: Render character preview
+        run: |
+          mkdir -p preview
+          blender --background --factory-startup --python modules/three_d/preview_character.py -- "$CHARACTER_GLB" preview/wu_zetian_character_preview.png
+      - name: Upload character preview and 3D model
+        uses: actions/upload-artifact@v4
+        with:
+          name: wu-zetian-character-preview
+          path: |
+            preview/wu_zetian_character_preview.png
+            assets/characters/wu_zetian/*.glb
+          if-no-files-found: error
+          retention-days: 30
