@@ -44,7 +44,13 @@ def area(name, loc, power, size):
 area("Large soft key",(center.x-height*2,center.y-height*2,center.z+height*2),1800,height*1.8)
 area("Front fill",(center.x+height*2,center.y-height,center.z+height*.5),900,height*1.5)
 area("Hair rim",(center.x,center.y+height*1.5,center.z+height*1.5),1400,height*1.2)
-scene.render.engine="BLENDER_EEVEE_NEXT"
+engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+if "BLENDER_EEVEE_NEXT" in engines:
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+elif "BLENDER_EEVEE" in engines:
+    scene.render.engine = "BLENDER_EEVEE"
+else:
+    scene.render.engine = "CYCLES"
 scene.render.resolution_x=900; scene.render.resolution_y=1100; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGBA"
 scene.render.filepath=str(Path(target).resolve())
