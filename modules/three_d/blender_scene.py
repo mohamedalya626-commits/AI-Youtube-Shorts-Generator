@@ -2,6 +2,7 @@
 import json, sys, subprocess
 from pathlib import Path
 import bpy
+from video_encoding import build_ffmpeg_command
 
 def load_config():
     args=sys.argv[sys.argv.index("--")+1:]
@@ -100,9 +101,10 @@ def main():
     scene.render.resolution_percentage=int(cfg.get("resolution_percentage",70))
     scene.frame_set(scene.frame_start); bpy.ops.render.render(animation=True)
     ffmpeg=cfg.get("ffmpeg","ffmpeg")
-    command=[ffmpeg,"-y","-framerate",str(scene.render.fps),"-start_number",str(scene.frame_start),
-             "-i",str(frames_dir/"frame_%04d.png"),"-c:v","libx264","-preset","veryfast",
-             "-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(output)]
+    command=build_ffmpeg_command(
+        ffmpeg, scene.render.fps, scene.frame_start,
+        frames_dir/"frame_%04d.png", output
+    )
     subprocess.run(command,check=True)
     if not output.is_file() or output.stat().st_size==0:
         raise RuntimeError("FFmpeg did not produce a valid MP4 file.")
