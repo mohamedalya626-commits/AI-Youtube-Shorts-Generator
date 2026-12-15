@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Series Production Studio · AutoShorts{% endblock %}
+{% block body %}
+<style>
+  :root { --accent:#8b7cff; --panel:#171a26; --panel-2:#202437; }
+  .studio-shell{max-width:1120px;margin:0 auto}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.02em}
+  .brand-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#8b7cff,#46c6c8);display:grid;place-items:center;color:#111;font-weight:900}
+  .topbar a,.link{color:#b8b2ff;text-decoration:none}
+  .hero{padding:28px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 85% 0%,rgba(139,124,255,.2),transparent 40%),linear-gradient(135deg,#1b2030,#151823);margin-bottom:18px}
+  .eyebrow{font-size:.72rem;text-transform:uppercase;letter-spacing:.16em;color:#b8b2ff;font-weight:700}
+  .hero h1{font-size:clamp(1.8rem,5vw,3rem);line-height:1.05;margin:12px 0}
+  .hero p,.muted{color:var(--muted)}
+  .hero p{max-width:680px}
+  .layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;align-items:start}
+  .sidebar,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .sidebar{position:sticky;top:16px}
+  .step{display:flex;gap:10px;align-items:center;padding:10px 8px;border-radius:10px;color:var(--muted);font-size:.88rem}
+  .step.active{background:rgba(139,124,255,.13);color:#fff}
+  .step-num{width:25px;height:25px;border-radius:8px;background:var(--panel-2);display:grid;place-items:center;font-size:.75rem}
+  .panel h2{font-size:1.2rem;margin:0 0 5px}
+  .panel-head{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:18px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .field{margin-bottom:12px}
+  .field label{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:.8rem}
+  textarea{min-height:86px;resize:vertical}
+  .actions{display:flex;gap:10px;flex-wrap:wrap}
+  .actions button{width:auto;min-width:145px;margin-top:10px}
+  button.secondary{background:var(--panel-2);border:1px solid var(--line);color:var(--text)}
+  button:disabled{opacity:.45}
+  .notice{border:1px solid var(--line);background:var(--panel-2);padding:12px 14px;border-radius:12px;color:var(--muted);font-size:.85rem}
+  .notice.success{border-color:#2d795e;color:#a5e5c9}
+  .notice.warning{border-color:#806a34;color:#f0d99a}
+  .project-list{display:grid;gap:8px;margin-top:14px}
+  .project-item{padding:12px;border:1px solid var(--line);border-radius:11px;cursor:pointer}
+  .project-item.active{border-color:var(--accent);background:rgba(139,124,255,.09)}
+  .project-item strong{display:block}
+  .project-item small{color:var(--muted)}
+  .prompt{min-height:260px;font: .82rem/1.5 ui-monospace,Consolas,monospace}
+  .question{font-size:1.05rem;font-weight:650;margin:10px 0 16px}
+  .pill{display:inline-flex;border:1px solid var(--line);border-radius:99px;padding:4px 9px;font-size:.72rem;color:var(--muted)}
+  .hidden{display:none!important}
+  .error{color:#ff9696;white-space:pre-wrap;font-size:.85rem;margin-top:8px}
+  .character-row{padding:12px 0;border-top:1px solid var(--line)}
+  @media(max-width:760px){.layout{grid-template-columns:1fr}.sidebar{position:static}.grid2{grid-template-columns:1fr}.hero{padding:20px}.topbar{align-items:flex-start}}
+</style>
+<div class="studio-shell">
+  <div class="topbar">
+    <div class="brand"><span class="brand-mark">S</span><span>STORYFORGE <span class="muted">/ AI STUDIO</span></span></div>
+    <a href="/">← Main workspace</a>
+  </div>
+  <section class="hero">
+    <div class="eyebrow">Creative production workspace</div>
+    <h1>Build worlds.<br>Shape characters. Produce series.</h1>
+    <p>A structured workspace for modern action, overpowered fantasy, historical drama, science fiction and mixed-genre stories. Your selected canon leads every character brief.</p>
+    <div class="actions"><span class="pill">Series Bible</span><span class="pill">Character continuity</span><span class="pill">Approval checkpoints</span><span class="pill">GPU workflow bridge</span></div>
+  </section>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="eyebrow">Production flow</div>
+      <div class="step active"><span class="step-num">01</span> Series world</div>
+      <div class="step"><span class="step-num">02</span> Character design</div>
+      <div class="step"><span class="step-num">03</span> Prompt review</div>
+      <div class="step"><span class="step-num">04</span> Generation bridge</div>
+      <div class="project-list" id="projectList"></div>
+      <div class="notice" style="margin-top:16px">Your projects are saved locally on the server in the Studio data folder.</div>
+    </aside>
+    <main style="display:grid;gap:18px">
+      <section class="panel">
+        <div class="panel-head"><div><div class="eyebrow">01 / Worldbuilding</div><h2>Create a series bible</h2><p class="muted">Define the rules once. Character prompts inherit this canon.</p></div><span class="pill">Required first</span></div>
+        <div class="grid2">
+          <div class="field"><label for="seriesTitle">Series title</label><input id="seriesTitle" maxlength="120" placeholder="e.g. Neon Ascendant"></div>
+          <div class="field"><label for="genre">Primary genre</label><select id="genre"><option value="modern">Modern</option><option value="overpowered">Overpowered / Power fantasy</option><option value="historical">Historical</option><option value="fantasy">Fantasy</option><option value="science_fiction">Science fiction</option><option value="action">Action</option><option value="mixed">Mixed genres</option></select></div>
+          <div class="field"><label for="subgenre">Subgenre / combination</label><input id="subgenre" placeholder="e.g. modern supernatural action"></div>
+          <div class="field"><label for="tone">Tone</label><input id="tone" placeholder="e.g. dark, cinematic, emotional"></div>
+          <div class="field"><label for="visualStyle">Visual direction</label><input id="visualStyle" placeholder="e.g. realistic 3D, anime-inspired 3D"></div>
+          <div class="field"><label for="timePeriod">Era / time period</label><input id="timePeriod" placeholder="e.g. present day, Tang dynasty"></div>
+          <div class="field"><label for="location">Main location</label><input id="location" placeholder="e.g. Tunis, imperial Chang'an"></div>
+        </div>
+        <div class="field"><label for="worldRules">World rules (one per line)</label><textarea id="worldRules" placeholder="What is normal in this world? What must never change?"></textarea></div>
+        <div class="field"><label for="powerRules">Power system rules (one per line)</label><textarea id="powerRules" placeholder="Abilities, limits, costs, progression and consequences."></textarea></div>
+        <div class="actions"><button id="createProject">Save series bible</button><button class="secondary" id="refreshProjects">Refresh projects</button></div>
+        <div class="error" id="projectError"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><div class="eyebrow">02 / Cast design</div><h2>Add a character</h2><p class="muted">A character is tied to the selected series world and story role.</p></div><span class="pill" id="selectedProject">No project selected</span></div>
+        <div class="grid2">
+          <div class="field"><label for="characterName">Character name</label><input id="characterName" placeholder="Character name"></div>
+          <div class="field"><label for="characterRole">Story role</label><input id="characterRole" placeholder="Protagonist, rival, empress…"></div>
+        </div>
+        <div class="field"><label for="characterDescription">Character concept</label><textarea id="characterDescription" placeholder="Who are they in this story?"></textarea></div>
+        <div class="field"><label for="characterAppearance">Appearance and clothing</label><textarea id="characterAppearance" placeholder="Age range, face, body, hair, clothing, materials, colors…"></textarea></div>
+        <div class="field"><label for="characterPersonality">Personality</label><textarea id="characterPersonality" placeholder="Temperament, behavior, voice and motivations"></textarea></div>
+        <div class="grid2">
+          <div class="field"><label for="characterAbilities">Abilities (one per line)</label><textarea id="characterAbilities" placeholder="Power, skill, magic…"></textarea></div>
+          <div class="field"><label for="characterEquipment">Equipment (one per line)</label><textarea id="characterEquipment" placeholder="Weapons, tools, accessories…"></textarea></div>
+        </div>
+        <div class="field"><label for="scenarioContext">Exact scenario / script context</label><textarea id="scenarioContext" placeholder="Describe the scene, time, place and what this character must do."></textarea></div>
+        <button id="addCharacter" class="secondary">Save character</button>
+        <div class="error" id="characterError"></div>
+        <div id="characterList"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><div class="eyebrow">03 / Quality gate</div><h2>Review before 3D generation</h2><p class="muted">No character generation is authorized until all three checks are approved.</p></div><span class="pill">Human approval</span></div>
+        <label for="characterSelect">Choose a saved character</label><select id="characterSelect"><option value="">Select a character</option></select>
+        <button id="buildPrompt" class="secondary">Build review prompt</button>
+        <div class="field"><label for="promptPreview">Prompt preview</label><textarea id="promptPreview" class="prompt" readonly placeholder="Your full character prompt will appear here."></textarea></div>
+        <div id="approvalBox" class="notice hidden">
+          <div class="eyebrow">Approval checkpoint <span id="approvalStep">1 / 3</span></div>
+          <div class="question" id="approvalQuestion"></div>
+          <div class="actions"><button id="approveYes">Yes, approve</button><button id="approveNo" class="secondary">No, revise</button></div>
+          <div class="field hidden" id="finalOkWrap"><label for="finalOk">Final authorization — type OK</label><input id="finalOk" placeholder="OK" autocomplete="off"></div>
+          <div class="error" id="approvalError"></div>
+        </div>
+        <div id="approvalStatus" class="notice warning">Choose a character and build its prompt to begin review.</div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><div class="eyebrow">04 / Production bridge</div><h2>Generation engines</h2><p class="muted">Connect the approved character brief to your local or cloud GPU workflow.</p></div><span class="pill">Engine status</span></div>
+        <div class="notice warning">The prompt and approval workflow is implemented. The Ara3D character-export action is not connected to this screen yet, so approval does not launch a paid or GPU job. The existing ComfyUI video workflow is available in the AI Video Studio.</div>
+        <div class="actions"><a class="link" href="/studio">Open AI Video Studio →</a></div>
+      </section>
+    </main>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let selectedProject=null, activeCharacter=null;
+const api=async(url,options={})=>{const r=await fetch(url,options);let d={};try{d=await r.json()}catch(_){}if(!r.ok)throw new Error(d.error||('Request failed '+r.status));return d};
+const lines=id=>$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+const body=(obj)=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
+function err(id,message){$(id).textContent=message||''}
+function selectProject(p){selectedProject=p; $('selectedProject').textContent=p.title+' · '+p.genre; loadProject();}
+async function loadProjects(){const d=await api('/api/series/projects');const root=$('projectList');root.replaceChildren();for(const p of d.projects){const b=document.createElement('button');b.type='button';b.className='project-item'+(selectedProject&&selectedProject.id===p.id?' active':'');b.style.textAlign='left';b.style.width='100%';b.style.margin='0';b.innerHTML='';const strong=document.createElement('strong');strong.textContent=p.title;const small=document.createElement('small');small.textContent=p.genre+' · '+p.character_count+' characters';b.append(strong,small);b.addEventListener('click',()=>selectProject(p));root.append(b)}}
+async function loadProject(){if(!selectedProject)return;const d=await api('/api/series/projects/'+selectedProject.id);selectedProject=d.project;const list=$('characterList'),sel=$('characterSelect');list.replaceChildren();sel.replaceChildren();const opt=document.createElement('option');opt.value='';opt.textContent='Select a character';sel.append(opt);for(const c of selectedProject.characters||[]){const o=document.createElement('option');o.value=c.id;o.textContent=c.name+' — '+c.role;sel.append(o);const row=document.createElement('div');row.className='character-row';const strong=document.createElement('strong');strong.textContent=c.name;const small=document.createElement('div');small.className='muted';small.textContent=c.role+' · '+c.appearance.slice(0,120);row.append(strong,small);list.append(row)}await loadProjects()}
+async function createProject(){err('projectError','');try{const d=await api('/api/series/projects',body({title:$('seriesTitle').value,genre:$('genre').value,subgenre:$('subgenre').value,tone:$('tone').value,visual_style:$('visualStyle').value,time_period:$('timePeriod').value,location:$('location').value,world_rules:lines('worldRules'),power_rules:lines('powerRules')}));selectProject(d.project);err('projectError','Series bible saved.')}catch(e){err('projectError',e.message)}}
+async function addCharacter(){err('characterError','');if(!selectedProject){err('characterError','Create or select a series first.');return}try{await api('/api/series/projects/'+selectedProject.id+'/characters',body({name:$('characterName').value,role:$('characterRole').value,description:$('characterDescription').value,appearance:$('characterAppearance').value,personality:$('characterPersonality').value,abilities:lines('characterAbilities'),equipment:lines('characterEquipment'),scenario_context:$('scenarioContext').value}));await loadProject();err('characterError','Character saved to this series.')}catch(e){err('characterError',e.message)}}
+async function buildPrompt(){err('approvalError','');const id=$('characterSelect').value;if(!selectedProject||!id){err('approvalError','Select a project and character first.');return}try{const d=await api('/api/series/projects/'+selectedProject.id+'/characters/'+id+'/approval', {method:'POST'});activeCharacter=id;$('promptPreview').value=d.prompt;$('approvalBox').classList.remove('hidden');$('approvalStep').textContent='1 / 3';$('approvalQuestion').textContent=d.question;$('finalOkWrap').classList.add('hidden');$('approvalStatus').className='notice warning';$('approvalStatus').textContent='Review is pending. No generation has started.'}catch(e){err('approvalError',e.message)}}
+async function answer(value){err('approvalError','');try{const d=await api('/api/series/approval/answer',body({project_id:selectedProject.id,character_id:activeCharacter,answer:value}));if(d.cancelled){$('approvalBox').classList.add('hidden');$('approvalStatus').className='notice warning';$('approvalStatus').textContent='Review stopped. Edit the character and build a new prompt.';return}if(d.can_generate){$('approvalBox').classList.add('hidden');$('approvalStatus').className='notice success';$('approvalStatus').textContent='All three approvals received. This prompt is approved, but the Ara3D export connector still needs integration.';return}if(d.stage===2){$('approvalStep').textContent='3 / 3';$('approvalQuestion').textContent=d.question;$('finalOkWrap').classList.remove('hidden');$('approveYes').textContent='Confirm OK';return}$('approvalStep').textContent=(d.stage+1)+' / 3';$('approvalQuestion').textContent=d.question}catch(e){err('approvalError',e.message)}}
+$('createProject').addEventListener('click',createProject);$('refreshProjects').addEventListener('click',loadProjects);$('addCharacter').addEventListener('click',addCharacter);$('buildPrompt').addEventListener('click',buildPrompt);$('approveYes').addEventListener('click',()=>{if($('finalOkWrap').classList.contains('hidden'))answer('yes');else answer($('finalOk').value)});$('approveNo').addEventListener('click',()=>answer('no'));loadProjects().catch(e=>err('projectError',e.message));
+</script>
+{% endblock %}
