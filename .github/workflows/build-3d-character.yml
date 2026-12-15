@@ -5,6 +5,7 @@ on:
     paths:
       - "characters/wu_zetian.ara-character.json"
       - ".github/workflows/build-3d-character.yml"
+      - "modules/three_d/blender_scene.py"
 permissions:
   contents: read
 jobs:
