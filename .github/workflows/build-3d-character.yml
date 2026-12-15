@@ -1,20 +1,19 @@
-name: Build Wu Zetian 3D Character
+name: Build Wu Zetian Historical Base Character
 on:
   workflow_dispatch:
   push:
     paths:
       - "characters/wu_zetian.ara-character.json"
+      - "characters/wu_zetian.character-prompt.md"
       - ".github/workflows/build-3d-character.yml"
-      - "modules/three_d/blender_scene.py"
 permissions:
   contents: read
 jobs:
   build-character:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
-      ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
-      CHARACTER_DETAIL: ${{ inputs.detail || 'high' }}
+ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,50 +23,16 @@ jobs:
         with:
           path: .ara3d-cache
           key: ara3d-data-0.28.0
-      - name: Generate rigged animated character
+      - name: Generate young Wu Zhao rigged base model
         run: |
-          npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb,fbx,zip --animations locomotion --detail "$CHARACTER_DETAIL" --out assets/characters/wu_zetian
+          npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb,fbx,zip --animations locomotion --detail high --out assets/characters/wu_zetian_young
       - name: Verify GLB export
         run: |
-          find assets/characters/wu_zetian -type f -name '*.glb' -print -quit | grep -q .
-      - name: Install Blender
-        run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends blender python3-numpy ffmpeg libegl1 libgl1
-          blender --background --factory-startup --python-expr "import bpy, numpy; print('BLENDER_NUMPY_OK', bpy.app.version_string, numpy.__version__)"
-      - name: Render animated palace scene
-        run: |
-          ASSET="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
-          mkdir -p renders
-          cat > renders/render.json <<EOF
-          {
-            "character": "$ASSET",
-            "output": "renders/wu_zetian_palace_walk.mp4",
-            "action": "Walk",
-            "width": 1280,
-            "height": 720,
-            "fps": 24,
-            "frames": 120,
-            "resolution_percentage": 70,
-            "camera_distance": 7.5,
-            "camera_x": 2.2,
-            "camera_z": 1.0,
-            "lens_mm": 48
-          }
-          EOF
-          blender --background --factory-startup --python modules/three_d/blender_scene.py -- renders/render.json
-          test -s renders/wu_zetian_palace_walk.mp4
-      - name: Upload rendered MP4
+          find assets/characters/wu_zetian_young -type f -name '*.glb' -print -quit | grep -q .
+      - name: Upload rigged base-character bundle
         uses: actions/upload-artifact@v4
         with:
-          name: wu-zetian-palace-scene-mp4
-          path: renders/wu_zetian_palace_walk.mp4
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload character bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: wu-zetian-rigged-3d-character
-          path: assets/characters/wu_zetian/
+          name: wu-zetian-young-tang-base-character
+          path: assets/characters/wu_zetian_young/
           if-no-files-found: error
           retention-days: 30

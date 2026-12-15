@@ -101,7 +101,7 @@ def main():
     scene.frame_set(scene.frame_start); bpy.ops.render.render(animation=True)
     ffmpeg=cfg.get("ffmpeg","ffmpeg")
     command=[ffmpeg,"-y","-framerate",str(scene.render.fps),"-start_number",str(scene.frame_start),
-             "-i",str(frames_dir/"frame_%04d.png"),"-c:v","libx264","-preset","veryfast",
+             "-i",str(frames_dir/"frame_%04d.png"),"-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2","-c:v","libx264","-preset","veryfast",
              "-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(output)]
     subprocess.run(command,check=True)
     if not output.is_file() or output.stat().st_size==0:

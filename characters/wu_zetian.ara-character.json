@@ -1,9 +1,54 @@
 {
-  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
-  "kind": "ara-character",
-  "version": 1,
-  "preset": "The Female Executive",
-  "params": {
-    "name": "Wu Zetian - first character draft v1"
-  }
+    "$schema":  "https://ara3dgen.com/schemas/character.v1.json",
+    "kind":  "ara-character",
+    "version":  1,
+    "params":  {
+                   "name":  "Wu Zetian - young palace entrant (Tang Dynasty, 637 CE)",
+                   "seed":  624637,
+                   "gender":  0,
+                   "ageYears":  14,
+                   "asian":  1,
+                   "african":  0,
+                   "caucasian":  0,
+                   "skin":  "young_asian_female",
+                   "eyes":  "blackbrown",
+                   "hair":  "rehmanpolanski_hair_bun_brown",
+                   "hairColor":  "#171313",
+                   "eyebrows":  "eyebrow004",
+                   "eyelashes":  "eyelashes02",
+                   "makeup":  0,
+                   "outfit":  "none",
+                   "top":  "long_tunic",
+                   "bottom":  "wrapper_long",
+                   "shoes":  "sandals",
+                   "accessories":  [
+                                       "pearl_necklace",
+                                       "gold_ring"
+                                   ],
+                   "earrings":  "pearl_drops",
+                   "earringMetal":  "gold",
+                   "garmentStyles":  {
+                                         "long_tunic":  {
+                                                            "pattern":  "solid",
+                                                            "color":  "#7B1725",
+                                                            "color2":  "#B78A3D"
+                                                        },
+                                         "wrapper_long":  {
+                                                              "pattern":  "solid",
+                                                              "color":  "#8B1E2D",
+                                                              "color2":  "#B78A3D"
+                                                          }
+                                     },
+                   "detail":  "high",
+                   "rig":  "full",
+                   "faceBones":  true,
+                   "faceShapes":  true,
+                   "speechShapes":  true,
+                   "teeth":  "teeth_base",
+                   "tongue":  true,
+                   "expression":  "determined",
+                   "animations":  true,
+                   "restPose":  "A",
+                   "height":  0.9
+               }
 }
