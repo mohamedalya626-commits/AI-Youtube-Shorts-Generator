@@ -1,0 +1,60 @@
+name: One Second Palace Render Test
+on:
+  push:
+    branches: [Main]
+    paths:
+      - ".github/workflows/one-second-render.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render-one-second:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: .ara3d-cache
+          key: ara3d-data-0.28.0
+      - name: Generate rigged animated character
+        run: |
+          ARA3D_CACHE="${{ github.workspace }}/.ara3d-cache" npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb,fbx,zip --animations locomotion --detail medium --out assets/characters/wu_zetian
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends blender python3-numpy ffmpeg libegl1 libgl1
+          blender --background --factory-startup --python-expr "import bpy, numpy; print('BLENDER_NUMPY_OK', bpy.app.version_string, numpy.__version__)"
+      - name: Render 1 second low-resolution preview
+        run: |
+          ASSET="$(find assets/characters/wu_zetian -type f -name '*.glb' -print -quit)"
+          test -n "$ASSET"
+          mkdir -p renders
+          cat > renders/render.json <<EOF
+          {
+            "character": "$ASSET",
+            "output": "renders/wu_zetian_palace_1s_test.mp4",
+            "action": "Walk",
+            "width": 1280,
+            "height": 720,
+            "fps": 24,
+            "frames": 24,
+            "resolution_percentage": 25,
+            "camera_distance": 7.5,
+            "camera_x": 2.2,
+            "camera_z": 1.0,
+            "lens_mm": 48
+          }
+          EOF
+          blender --background --factory-startup --python modules/three_d/blender_scene.py -- renders/render.json
+          test -s renders/wu_zetian_palace_1s_test.mp4
+      - name: Upload one-second MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: wu-zetian-palace-one-second-test
+          path: renders/wu_zetian_palace_1s_test.mp4
+          if-no-files-found: error
+          retention-days: 30
