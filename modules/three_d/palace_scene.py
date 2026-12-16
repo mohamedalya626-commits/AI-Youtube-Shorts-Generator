@@ -1,4 +1,4 @@
-"""Build a Tang-inspired palace environment and a short camera-move proof shot.
+"""Build a Tang palace scene with a rigged, animated Wu Zhao character.
 
 The imported Ara3D GLB is explicitly a rigged base-character proxy. This scene
 proves the environment/camera/render path; it does not claim final historical
