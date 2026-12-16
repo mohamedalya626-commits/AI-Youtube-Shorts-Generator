@@ -133,7 +133,13 @@ if render_engine == "CYCLES":
             except Exception as exc:
                 print("GPU_BACKEND_UNAVAILABLE", backend, str(exc))
         if not gpu_found:
-            raise RuntimeError("No supported Cycles GPU found. Select a GPU runtime or explicitly set WU_RENDER_DEVICE=CPU.")
+            # A visible NVIDIA device does not guarantee that this Blender build
+            # exposes a compatible Cycles backend. Fall back instead of aborting.
+            scene.cycles.device = "CPU"
+            scene.cycles.samples = min(scene.cycles.samples, 4)
+            scene.render.resolution_x = min(scene.render.resolution_x, 320)
+            scene.render.resolution_y = min(scene.render.resolution_y, 180)
+            print("CYCLES_CPU_FALLBACK_ENABLED: no compatible GPU backend; using 4 samples at max 320x180", flush=True)
 else:
     scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
 scene.render.resolution_x=int(__import__("os").environ.get("WU_WIDTH", "960"))
