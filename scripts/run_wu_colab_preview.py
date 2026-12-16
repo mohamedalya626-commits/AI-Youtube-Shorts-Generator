@@ -26,6 +26,13 @@ def run_logged(label, command, env=None):
     print(f"{label} EXIT CODE: {p.returncode}", flush=True)
     if p.returncode:
         raise RuntimeError(f"{label} failed with exit code {p.returncode}; inspect the log immediately above.")
+    # Blender can print a Python traceback yet still exit with status 0.
+    if label == "BLENDER_RENDER" and ("Traceback (most recent call last)" in (p.stdout or "")):
+        raise RuntimeError("Blender's embedded Python script raised an exception despite exit code 0. The traceback is printed above.")
+    if label == "BLENDER_RENDER" and "STILL_RENDER_OK" not in (p.stdout or ""):
+        raise RuntimeError("Blender did not confirm that the palace still image was written. See render log above.")
+    if label == "BLENDER_RENDER" and "ANIMATION_FRAMES_OK" not in (p.stdout or ""):
+        raise RuntimeError("Blender did not confirm that all animation frames were rendered. See render log above.")
     return p
 
 for tool in ("blender", "ffmpeg", "ffprobe"):
