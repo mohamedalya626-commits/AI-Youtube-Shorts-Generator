@@ -102,7 +102,7 @@ scene.world.color=(.045,.035,.03)
 scene.view_settings.view_transform="AgX"
 engines={i.identifier for i in scene.render.bl_rna.properties["engine"].enum_items}
 scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-scene.render.resolution_x=960; scene.render.resolution_y=540; scene.render.resolution_percentage=75
+scene.render.resolution_x=960; scene.render.resolution_y=540; scene.render.resolution_percentage=100
 scene.render.fps=24; scene.frame_start=1; scene.frame_end=144
 scene.camera.data.dof.use_dof=False
 scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"
@@ -117,4 +117,15 @@ cmd=["ffmpeg","-y","-framerate","24","-i",str(frames/"frame_%04d.png"),"-vf","sc
 subprocess.run(cmd,check=True)
 for p in (still_path,video_path):
     if not p.is_file() or p.stat().st_size==0: raise RuntimeError("Missing render output: "+str(p))
-print("PALACE_PREVIEW_OK",video_path,video_path.stat().st_size)
+probe=subprocess.run(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=codec_name,width,height,pix_fmt","-show_entries","format=duration","-of","json",str(video_path)],check=True,capture_output=True,text=True)
+import json
+meta=json.loads(probe.stdout)
+stream=meta["streams"][0]
+duration=float(meta["format"]["duration"])
+if stream["codec_name"] != "h264" or stream["pix_fmt"] != "yuv420p":
+    raise RuntimeError("Unexpected video encoding: "+str(stream))
+if stream["width"] % 2 or stream["height"] % 2:
+    raise RuntimeError("Video dimensions must be even: "+str(stream))
+if not 5.8 <= duration <= 6.2:
+    raise RuntimeError("Expected a 6-second camera preview; got "+str(duration))
+print("PALACE_PREVIEW_OK",json.dumps({"video":str(video_path),"bytes":video_path.stat().st_size,"duration":duration,"stream":stream}))
