@@ -104,9 +104,37 @@ if scene.world is None:
 scene.world.color=(.045,.035,.03)
 scene.view_settings.view_transform="AgX"
 engines={i.identifier for i in scene.render.bl_rna.properties["engine"].enum_items}
-scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
-scene.render.resolution_x=960; scene.render.resolution_y=540; scene.render.resolution_percentage=100
-scene.render.fps=24; scene.frame_start=1; scene.frame_end=144
+render_engine = __import__("os").environ.get("WU_RENDER_ENGINE", "EEVEE").upper()
+if render_engine == "CYCLES":
+    if "CYCLES" not in engines:
+        raise RuntimeError("This Blender build does not include Cycles")
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = int(__import__("os").environ.get("WU_CYCLES_SAMPLES", "24"))
+    scene.cycles.use_denoising = True
+    scene.cycles.device = "GPU"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    gpu_found = False
+    for backend in ("OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try:
+            prefs.compute_device_type = backend
+            prefs.get_devices()
+            devices = list(prefs.devices)
+            for device in devices:
+                device.use = (device.type != "CPU")
+                gpu_found = gpu_found or device.use
+            if gpu_found:
+                print("CYCLES_GPU_BACKEND", backend, [(d.name, d.type, d.use) for d in devices])
+                break
+        except Exception as exc:
+            print("GPU_BACKEND_UNAVAILABLE", backend, str(exc))
+    if not gpu_found:
+        raise RuntimeError("No supported Cycles GPU found. Select a GPU runtime in Google Colab.")
+else:
+    scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+scene.render.resolution_x=int(__import__("os").environ.get("WU_WIDTH", "960"))
+scene.render.resolution_y=int(__import__("os").environ.get("WU_HEIGHT", "540"))
+scene.render.resolution_percentage=100
+scene.render.fps=24; scene.frame_start=1; scene.frame_end=int(__import__("os").environ.get("WU_FRAME_END", "144"))
 scene.camera.data.dof.use_dof=False
 scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"
 still_path.parent.mkdir(parents=True,exist_ok=True)
