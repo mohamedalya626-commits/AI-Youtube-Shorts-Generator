@@ -26,7 +26,58 @@ hi=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in 
 center=(lo+hi)*.5
 height=max(hi.z-lo.z,1.0)
 # Dress the rigged base proxy with the episode-one Tang-inspired wardrobe.
+# Bind the imported locomotion rig to a real walk action for this shot.
+armatures=[o for o in scene.objects if o.type=="ARMATURE"]
+if not armatures:
+    raise RuntimeError("The imported GLB has no armature; cannot animate Wu Zhao.")
+armature=armatures[0]
+walk_action=next((a for a in bpy.data.actions if a.name.lower()=="walk"),None)
+if walk_action is None:
+    walk_action=next((a for a in bpy.data.actions if "walk" in a.name.lower()),None)
+if walk_action is None:
+    raise RuntimeError("The rigged GLB contains no walk action.")
+armature.animation_data_create()
+armature.animation_data.action=walk_action
+for curve in getattr(walk_action,"fcurves",[]):
+    if not any(mod.type=="CYCLES" for mod in curve.modifiers):
+        curve.modifiers.new(type="CYCLES")
+print("CHARACTER_ANIMATION_ACTION",walk_action.name,"ARMATURE",armature.name,flush=True)
+
+# Add the Tang-inspired costume, then bind every garment mesh to the rig.
 dress_wu_zetian(center, lo, hi, height)
+outfit_objects=[o for o in scene.objects if o.type=="MESH" and o not in meshes]
+deform_bones=[b for b in armature.data.bones if b.use_deform]
+if not deform_bones:
+    raise RuntimeError("Imported armature has no deform bones for costume binding.")
+bone_segments=[]
+for bone in deform_bones:
+    head=armature.matrix_world @ bone.head_local
+    tail=armature.matrix_world @ bone.tail_local
+    bone_segments.append((bone.name,head,tail,tail-head))
+bound_count=0
+for obj in outfit_objects:
+    groups={b.name:obj.vertex_groups.new(name=b.name) for b in deform_bones}
+    for vertex in obj.data.vertices:
+        point=obj.matrix_world @ vertex.co
+        nearest=[]
+        for bone_name,head,tail,segment in bone_segments:
+            denom=max(segment.length_squared,1e-10)
+            factor=max(0.0,min(1.0,(point-head).dot(segment)/denom))
+            distance=(point-(head+segment*factor)).length
+            nearest.append((distance,bone_name))
+        nearest.sort(key=lambda item:item[0])
+        selected=nearest[:3]
+        raw=[1.0/((distance+0.025)**2) for distance,_ in selected]
+        total=sum(raw) or 1.0
+        for (_,bone_name),weight in zip(selected,raw):
+            groups[bone_name].add([vertex.index],weight/total,"REPLACE")
+    modifier=obj.modifiers.new(name="Wu Zhao costume armature deformation",type="ARMATURE")
+    modifier.object=armature
+    modifier.use_deform_preserve_volume=True
+    bound_count+=1
+print("COSTUME_SKIN_BINDING_OK",bound_count,"garment meshes bound to",len(deform_bones),"deform bones",flush=True)
+scene["wu_zetian_animation_action"]=walk_action.name
+scene["wu_zetian_costume_meshes_bound"]=bound_count
 
 def mat(name,color,metal=0.0,rough=.7):
     m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
