@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Run and validate the Wu Zetian Colab GPU preview with readable diagnostics."""
+from pathlib import Path
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+OUT = ROOT / "outputs" / "wu_zetian_episode01_preview"
+OUT.mkdir(parents=True, exist_ok=True)
+VIDEO = OUT / "wu_zetian_colab_gpu_preview.mp4"
+STILL = OUT / "tang_palace_environment.png"
+
+def run_logged(label, command, env=None):
+    print(f"\\n===== {label} =====", flush=True)
+    print("COMMAND:", " ".join(map(str, command)), flush=True)
+    p = subprocess.run(
+        list(map(str, command)), cwd=ROOT, env=env,
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    if p.stdout:
+        print(p.stdout[-30000:], flush=True)
+    print(f"{label} EXIT CODE: {p.returncode}", flush=True)
+    if p.returncode:
+        raise RuntimeError(f"{label} failed with exit code {p.returncode}; inspect the log immediately above.")
+    return p
+
+for tool in ("blender", "ffmpeg", "ffprobe"):
+    if shutil.which(tool) is None:
+        raise RuntimeError(f"Required program '{tool}' is not installed. Run the setup cells first.")
+
+assets = ROOT / "assets" / "characters" / "wu_zetian_episode01"
+glbs = sorted(assets.glob("*.glb")) if assets.exists() else []
+if not glbs:
+    raise RuntimeError(f"No Ara3D GLB found in {assets}. Run the character-generation cell successfully first.")
+CHARACTER_GLB = glbs[0]
+if CHARACTER_GLB.stat().st_size < 1024:
+    raise RuntimeError(f"Character GLB is unexpectedly small: {CHARACTER_GLB.stat().st_size} bytes")
+
+print("PROJECT ROOT:", ROOT)
+print("CHARACTER GLB:", CHARACTER_GLB, f"({CHARACTER_GLB.stat().st_size:,} bytes)")
+print("NVIDIA-SMI:")
+smi = subprocess.run(["nvidia-smi"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+print(smi.stdout[-8000:] if smi.stdout else "nvidia-smi returned no output")
+print("NVIDIA-SMI EXIT CODE:", smi.returncode)
+
+env = os.environ.copy()
+env.update({
+    "WU_RENDER_ENGINE": "CYCLES",
+    "WU_CYCLES_SAMPLES": "16",
+    "WU_WIDTH": "960",
+    "WU_HEIGHT": "540",
+    "WU_FRAME_END": "144",
+})
+if VIDEO.exists():
+    VIDEO.unlink()
+if STILL.exists():
+    STILL.unlink()
+
+command = [
+    "blender", "--background", "--factory-startup",
+    "--python", str(ROOT / "modules" / "three_d" / "palace_scene.py"),
+    "--", str(CHARACTER_GLB), str(VIDEO), str(STILL)
+]
+run_logged("BLENDER_RENDER", command, env=env)
+
+for output in (STILL, VIDEO):
+    if not output.is_file() or output.stat().st_size == 0:
+        raise RuntimeError(f"Blender returned success but output is missing/empty: {output}")
+    print("OUTPUT_FILE:", output, f"{output.stat().st_size:,} bytes")
+
+probe = run_logged("FFPROBE_VALIDATE", [
+    "ffprobe", "-v", "error", "-select_streams", "v:0",
+    "-show_entries", "stream=codec_name,width,height,pix_fmt",
+    "-show_entries", "format=duration", "-of", "json", str(VIDEO)
+])
+meta = json.loads(probe.stdout)
+if not meta.get("streams"):
+    raise RuntimeError(f"ffprobe found no video stream: {meta}")
+stream = meta["streams"][0]
+duration = float(meta["format"]["duration"])
+if stream.get("codec_name") != "h264" or stream.get("pix_fmt") != "yuv420p":
+    raise RuntimeError(f"Unexpected MP4 encoding: {stream}")
+if stream.get("width", 0) % 2 or stream.get("height", 0) % 2:
+    raise RuntimeError(f"Video dimensions are not even: {stream}")
+if not 5.8 <= duration <= 6.2:
+    raise RuntimeError(f"Expected 6-second preview; got {duration:.3f}s")
+print("\\nPREVIEW_VALIDATED", json.dumps({
+    "duration_seconds": duration, "stream": stream,
+    "video_bytes": VIDEO.stat().st_size, "still_bytes": STILL.stat().st_size
+}, indent=2))
+print("NEXT: run the preview display cell and inspect the actual image/video.")
