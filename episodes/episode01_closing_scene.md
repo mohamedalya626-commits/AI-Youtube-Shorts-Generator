@@ -7,22 +7,22 @@ Status: proposed screenplay addition; historical adviser review required before 
 **Cast:** WZ-01E (Wu Zhao, entrant age), WZ-10 (senior palace attendant), WZ-12A-D (gate staff/guards). WZ-02 (Lady Yang) remains outside the final gate if the blocking is approved.
 **Sets/props:** SET-10, PROP-08, travel bundle PROP-04. No throne-room encounter and no invented private conversation with Taizong.
 
-**Shot 19A — Arrival (00:00–00:25)**
+**Shot 19A — Arrival (00:00–00:15)**
 Wide, restrained view of the palace approach at first light. The carriage/party stops. Wu steps down with her small bundle. Keep the palace architecture provisional until the Tang reference pack is approved.
 
-**Shot 19B — The last instruction (00:25–00:55)**
+**Shot 19B — The last instruction (00:15–00:35)**
 Medium two-shot. The senior attendant gives a brief practical instruction about following the household staff and keeping pace. No invented rank title is spoken. Wu looks back once toward her mother; the mother does not deliver a grand speech.
 
-**Shot 19C — Separation (00:55–01:15)**
+**Shot 19C — Separation (00:35–00:50)**
 Close insert: Wu's hand tightens around the cloth bundle; cut to Lady Yang's hand lowering after the farewell. No melodramatic embrace at the gate.
 
-**Shot 19D — Crossing (01:15–01:40)**
+**Shot 19D — Crossing (00:50–01:10)**
 Rear tracking shot as Wu crosses the threshold behind the attendant. The heavy gate begins to close in the foreground. No emperor reveal is required.
 
-**Shot 19E — Final image (01:40–01:30)**
+**Shot 19E — Final image (01:10–01:30)**
 Hold on the gate and the narrowing strip of morning light; sound of footsteps recedes into the compound. The narration closes the episode without foreshadowing specific later events as if Wu could know them.
 
-**Narration (final 20–25 seconds; edit to exact cut):**
+**Narration (final 20 seconds; edit to exact cut):**
 «في سنة 637، دخلت وو تشاو القصر وهي في نحو الرابعة عشرة. لم تكن تعرف ما الذي سيمنحها إياه ذلك المكان، ولا ما الذي سيأخذه منها. كان الباب قد أُغلق خلفها؛ أما الحكاية، فلم تكن قد بدأت إلا الآن.»
 
 **Sound:** cart wheel settling, cloth movement, measured footsteps, gate timber and metal, restrained original score resolving without triumph.
