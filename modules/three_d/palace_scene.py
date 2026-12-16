@@ -111,24 +111,29 @@ if render_engine == "CYCLES":
     scene.render.engine = "CYCLES"
     scene.cycles.samples = int(__import__("os").environ.get("WU_CYCLES_SAMPLES", "24"))
     scene.cycles.use_denoising = True
-    scene.cycles.device = "GPU"
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    gpu_found = False
-    for backend in ("OPTIX", "CUDA", "HIP", "ONEAPI"):
-        try:
-            prefs.compute_device_type = backend
-            prefs.get_devices()
-            devices = list(prefs.devices)
-            for device in devices:
-                device.use = (device.type != "CPU")
-                gpu_found = gpu_found or device.use
-            if gpu_found:
-                print("CYCLES_GPU_BACKEND", backend, [(d.name, d.type, d.use) for d in devices])
-                break
-        except Exception as exc:
-            print("GPU_BACKEND_UNAVAILABLE", backend, str(exc))
-    if not gpu_found:
-        raise RuntimeError("No supported Cycles GPU found. Select a GPU runtime in Google Colab.")
+    render_device = __import__("os").environ.get("WU_RENDER_DEVICE", "GPU").upper()
+    if render_device == "CPU":
+        scene.cycles.device = "CPU"
+        print("CYCLES_CPU_FALLBACK_ENABLED", flush=True)
+    else:
+        scene.cycles.device = "GPU"
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        gpu_found = False
+        for backend in ("OPTIX", "CUDA", "HIP", "ONEAPI"):
+            try:
+                prefs.compute_device_type = backend
+                prefs.get_devices()
+                devices = list(prefs.devices)
+                for device in devices:
+                    device.use = (device.type != "CPU")
+                    gpu_found = gpu_found or device.use
+                if gpu_found:
+                    print("CYCLES_GPU_BACKEND", backend, [(d.name, d.type, d.use) for d in devices])
+                    break
+            except Exception as exc:
+                print("GPU_BACKEND_UNAVAILABLE", backend, str(exc))
+        if not gpu_found:
+            raise RuntimeError("No supported Cycles GPU found. Select a GPU runtime or explicitly set WU_RENDER_DEVICE=CPU.")
 else:
     scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
 scene.render.resolution_x=int(__import__("os").environ.get("WU_WIDTH", "960"))
