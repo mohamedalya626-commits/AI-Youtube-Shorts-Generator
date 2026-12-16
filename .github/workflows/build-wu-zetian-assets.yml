@@ -1,0 +1,52 @@
+name: Build Wu Zetian Character and Tang Palace Preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "modules/three_d/palace_scene.py"
+      - ".github/workflows/build-wu-zetian-assets.yml"
+      - "characters/wu_zetian.ara-character.json"
+permissions:
+  contents: read
+jobs:
+  build-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ARA3D_CACHE: ${{ github.workspace }}/.ara3d-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: .ara3d-cache
+          key: ara3d-data-0.28.0
+      - name: Generate rigged young Wu Zhao base model
+        run: |
+          npx --yes ara3d@0.28.0 export --params characters/wu_zetian.ara-character.json --formats glb --animations locomotion --detail high --out assets/characters/wu_zetian_episode01
+          GLB="$(find assets/characters/wu_zetian_episode01 -type f -name '*.glb' -print -quit)"
+          test -n "$GLB"
+          echo "CHARACTER_GLB=$GLB" >> "$GITHUB_ENV"
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends blender ffmpeg python3-numpy libegl1 libgl1
+          blender --background --factory-startup --python-expr "import bpy, numpy; print('BLENDER_READY', bpy.app.version_string)"
+          ffmpeg -version | head -n 1
+      - name: Render character in Tang-inspired palace
+        run: |
+          mkdir -p assets/previews/wu_zetian_episode01
+          blender --background --factory-startup --python modules/three_d/palace_scene.py -- "$CHARACTER_GLB" assets/previews/wu_zetian_episode01/wu_zetian_palace_camera_test.mp4 assets/previews/wu_zetian_episode01/tang_palace_environment.png
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height -of json assets/previews/wu_zetian_episode01/wu_zetian_palace_camera_test.mp4
+      - name: Upload character, palace still, and camera-move video
+        uses: actions/upload-artifact@v4
+        with:
+          name: wu-zetian-character-palace-preview
+          path: |
+            assets/characters/wu_zetian_episode01/*.glb
+            assets/previews/wu_zetian_episode01/*.png
+            assets/previews/wu_zetian_episode01/*.mp4
+          if-no-files-found: error
+          retention-days: 30
