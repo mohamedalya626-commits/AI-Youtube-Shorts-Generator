@@ -49,10 +49,19 @@ if CHARACTER_GLB.stat().st_size < 1024:
 
 print("PROJECT ROOT:", ROOT)
 print("CHARACTER GLB:", CHARACTER_GLB, f"({CHARACTER_GLB.stat().st_size:,} bytes)")
-print("NVIDIA-SMI:")
-smi = subprocess.run(["nvidia-smi"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-print(smi.stdout[-8000:] if smi.stdout else "nvidia-smi returned no output")
-print("NVIDIA-SMI EXIT CODE:", smi.returncode)
+print("GPU RUNTIME CHECK:", flush=True)
+nvidia_smi = shutil.which("nvidia-smi")
+if nvidia_smi is None:
+    raise RuntimeError(
+        "NO NVIDIA GPU DETECTED: this Colab session is running without an NVIDIA GPU "
+        "(nvidia-smi is missing). In Colab choose Runtime > Change runtime type > "
+        "Hardware accelerator > T4 GPU (or another available GPU), save, then reconnect "
+        "and run the notebook from the first cell. No render was started."
+    )
+smi = subprocess.run([nvidia_smi], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+print(smi.stdout[-8000:] if smi.stdout else "nvidia-smi returned no output", flush=True)
+if smi.returncode != 0:
+    raise RuntimeError("NVIDIA GPU utility exists but could not query the GPU. Reconnect a GPU runtime and retry.")
 
 env = os.environ.copy()
 env.update({
