@@ -51,26 +51,30 @@ print("PROJECT ROOT:", ROOT)
 print("CHARACTER GLB:", CHARACTER_GLB, f"({CHARACTER_GLB.stat().st_size:,} bytes)")
 print("GPU RUNTIME CHECK:", flush=True)
 nvidia_smi = shutil.which("nvidia-smi")
+allow_cpu = os.environ.get("WU_ALLOW_CPU", "0") == "1"
 if nvidia_smi is None:
-    raise RuntimeError(
-        "NO NVIDIA GPU DETECTED: this Colab session is running without an NVIDIA GPU "
-        "(nvidia-smi is missing). In Colab choose Runtime > Change runtime type > "
-        "Hardware accelerator > T4 GPU (or another available GPU), save, then reconnect "
-        "and run the notebook from the first cell. No render was started."
-    )
-smi = subprocess.run([nvidia_smi], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-print(smi.stdout[-8000:] if smi.stdout else "nvidia-smi returned no output", flush=True)
-if smi.returncode != 0:
-    raise RuntimeError("NVIDIA GPU utility exists but could not query the GPU. Reconnect a GPU runtime and retry.")
+    if not allow_cpu:
+        raise RuntimeError("NO NVIDIA GPU DETECTED. Set WU_ALLOW_CPU=1 for the reduced CPU fallback preview.")
+    print("No NVIDIA GPU detected; using the explicit CPU fallback.", flush=True)
+else:
+    smi = subprocess.run([nvidia_smi], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(smi.stdout[-8000:] if smi.stdout else "nvidia-smi returned no output", flush=True)
+    if smi.returncode != 0 and not allow_cpu:
+        raise RuntimeError("NVIDIA GPU utility exists but could not query the GPU. Reconnect a GPU runtime or enable CPU fallback.")
+    if smi.returncode != 0:
+        print("GPU query failed; CPU fallback is enabled.", flush=True)
 
 env = os.environ.copy()
+cpu_mode = allow_cpu or os.environ.get("WU_RENDER_DEVICE", "GPU").upper() == "CPU"
 env.update({
     "WU_RENDER_ENGINE": "CYCLES",
-    "WU_CYCLES_SAMPLES": "16",
-    "WU_WIDTH": "960",
-    "WU_HEIGHT": "540",
+    "WU_RENDER_DEVICE": "CPU" if cpu_mode else "GPU",
+    "WU_CYCLES_SAMPLES": "4" if cpu_mode else "16",
+    "WU_WIDTH": "320" if cpu_mode else "960",
+    "WU_HEIGHT": "180" if cpu_mode else "540",
     "WU_FRAME_END": "144",
 })
+print("RENDER MODE:", "CPU LOW-RES FALLBACK" if cpu_mode else "CYCLES GPU", flush=True)
 if VIDEO.exists():
     VIDEO.unlink()
 if STILL.exists():
