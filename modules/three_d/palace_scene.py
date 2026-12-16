@@ -138,11 +138,26 @@ scene.render.fps=24; scene.frame_start=1; scene.frame_end=int(__import__("os").e
 scene.camera.data.dof.use_dof=False
 scene.render.image_settings.file_format="PNG"; scene.render.image_settings.color_mode="RGB"
 still_path.parent.mkdir(parents=True,exist_ok=True)
-scene.frame_set(72); scene.render.filepath=str(still_path.resolve()); bpy.ops.render.render(write_still=True)
+scene.frame_set(72)
+scene.render.filepath=str(still_path.resolve())
+still_result = bpy.ops.render.render(write_still=True)
+print("STILL_RENDER_RESULT", sorted(still_result), "EXPECTED_PATH", str(still_path.resolve()), flush=True)
+if "FINISHED" not in still_result:
+    raise RuntimeError("Blender cancelled the still render: " + str(still_result))
+if not still_path.is_file() or still_path.stat().st_size == 0:
+    raise RuntimeError("Blender reported still render finished but PNG was not written: " + str(still_path.resolve()))
+print("STILL_RENDER_OK", still_path.stat().st_size, "bytes", flush=True)
 frames=video_path.parent/"palace_frames"; frames.mkdir(parents=True,exist_ok=True)
 for old in frames.glob("frame_*.png"): old.unlink()
 scene.render.filepath=str(frames/"frame_")
-bpy.ops.render.render(animation=True)
+animation_result = bpy.ops.render.render(animation=True)
+print("ANIMATION_RENDER_RESULT", sorted(animation_result), flush=True)
+if "FINISHED" not in animation_result:
+    raise RuntimeError("Blender cancelled animation render: " + str(animation_result))
+frame_files = sorted(frames.glob("frame_*.png"))
+if len(frame_files) != scene.frame_end - scene.frame_start + 1:
+    raise RuntimeError(f"Expected {scene.frame_end - scene.frame_start + 1} rendered frames, found {len(frame_files)} in {frames}")
+print("ANIMATION_FRAMES_OK", len(frame_files), flush=True)
 video_path.parent.mkdir(parents=True,exist_ok=True)
 cmd=["ffmpeg","-y","-framerate","24","-i",str(frames/"frame_%04d.png"),"-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(video_path)]
 subprocess.run(cmd,check=True)
