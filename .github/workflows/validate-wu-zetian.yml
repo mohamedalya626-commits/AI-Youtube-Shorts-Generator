@@ -1,0 +1,67 @@
+name: Validate Wu Zetian Colab scene
+on:
+  push:
+    branches:
+      - wu-zetian-episode01-origin
+    paths:
+      - "modules/three_d/**"
+      - "scripts/run_wu_colab_preview.py"
+      - "notebooks/wu_zetian_episode01_colab_gpu_v4.ipynb"
+      - "assets/characters/wu_zetian_episode01/**"
+      - ".github/workflows/validate-wu-zetian.yml"
+permissions:
+  contents: read
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile scene and render scripts
+        run: |
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          files = [
+              Path("modules/three_d/palace_scene.py"),
+              Path("modules/three_d/wu_zetian_dress.py"),
+              Path("scripts/run_wu_colab_preview.py"),
+          ]
+          for path in files:
+              ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+              print("PYTHON_SYNTAX_OK", path)
+          PY
+      - name: Validate notebook structure and stage-two gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          nb = json.loads(Path("notebooks/wu_zetian_episode01_colab_gpu_v4.ipynb").read_text(encoding="utf-8"))
+          assert len(nb.get("cells", [])) == 10
+          first = "".join(nb["cells"][1]["source"])
+          assert "PREBUILT_CHARACTER_OK" in first
+          assert "Render output folder mismatch between runner and notebook display cell." not in first
+          assert "notebook_json=" not in first
+          print("NOTEBOOK_STRUCTURE_OK", len(nb["cells"]), "cells")
+          PY
+      - name: Validate generated GLB rig and motion clips
+        run: |
+          python - <<'PY'
+          import json, struct
+          from pathlib import Path
+          files = list(Path("assets/characters/wu_zetian_episode01").glob("*.glb"))
+          assert len(files) == 1, f"Expected one GLB, found {len(files)}"
+          data = files[0].read_bytes()
+          magic, version, total = struct.unpack_from("<4sII", data, 0)
+          assert magic == b"glTF" and version == 2 and total == len(data)
+          size, kind = struct.unpack_from("<I4s", data, 12)
+          doc = json.loads(data[20:20+size])
+          assert doc.get("skins") and len(doc["skins"][0].get("joints", [])) >= 100
+          names = {a.get("name") for a in doc.get("animations", [])}
+          assert "Walk" in names, f"Walk animation missing: {sorted(names)}"
+          assert len(names) >= 5, f"Expected locomotion clips, got {sorted(names)}"
+          print("GLB_RIG_OK", len(doc["skins"][0]["joints"]), "joints")
+          print("GLB_ANIMATIONS_OK", sorted(names))
+          PY
