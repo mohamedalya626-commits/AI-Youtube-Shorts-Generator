@@ -98,6 +98,9 @@ def area(name,loc,power,size,color):
 area("Warm morning key",(center.x-7,center.y-5,z+height*9),3200,8,(1.0,.78,.55))
 area("Cool courtyard fill",(center.x+7,center.y+1,z+height*5),1900,7,(.62,.76,1.0))
 area("Hall rim light",(center.x,center.y+12,z+height*7),2600,6,(1.0,.62,.32))
+# Factory empty scenes have no World datablock in Blender 5.x.
+if scene.world is None:
+    scene.world=bpy.data.worlds.new("Palace cinematic world")
 scene.world.color=(.045,.035,.03)
 scene.view_settings.view_transform="AgX"
 engines={i.identifier for i in scene.render.bl_rna.properties["engine"].enum_items}
