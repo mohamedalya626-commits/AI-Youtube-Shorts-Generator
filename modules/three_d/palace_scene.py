@@ -8,6 +8,7 @@ import sys, subprocess
 from pathlib import Path
 import bpy
 from mathutils import Vector
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from modules.three_d.wu_zetian_dress import dress_wu_zetian
 
 args=sys.argv[sys.argv.index("--")+1:]
