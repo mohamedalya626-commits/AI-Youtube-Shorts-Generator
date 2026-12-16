@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "modules/three_d/palace_scene.py"
+      - "modules/three_d/wu_zetian_dress.py"
       - ".github/workflows/build-wu-zetian-assets.yml"
       - "characters/wu_zetian.ara-character.json"
 permissions:
