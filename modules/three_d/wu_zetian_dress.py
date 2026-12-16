@@ -1,9 +1,10 @@
 """Procedural Tang-inspired wardrobe and hair details for the young Wu Zhao proxy.
 
-This creates a visual dressing pass in Blender around the imported Ara3D rig.
-The geometry is parented to the character root for preview continuity; it is
-not yet a production skin-weighted garment. Before final acting shots, replace
-or bind these pieces to the armature and validate deformation.
+This creates a visual dressing pass around the imported Ara3D rig. The scene
+builder applies approximate nearest-deform-bone weights to these meshes so
+the sleeves, bodice, skirt and ornaments follow the imported locomotion action.
+This is a first deformation pass; inspect the rendered motion for clipping and
+refine weights or replace key garments with production cloth before final shots.
 """
 import bpy
 import math
