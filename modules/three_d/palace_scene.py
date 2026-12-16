@@ -8,6 +8,7 @@ import sys, subprocess
 from pathlib import Path
 import bpy
 from mathutils import Vector
+from modules.three_d.wu_zetian_dress import dress_wu_zetian
 
 args=sys.argv[sys.argv.index("--")+1:]
 if len(args)!=3:
@@ -23,6 +24,8 @@ lo=Vector((min(v.x for v in corners),min(v.y for v in corners),min(v.z for v in 
 hi=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in corners)))
 center=(lo+hi)*.5
 height=max(hi.z-lo.z,1.0)
+# Dress the rigged base proxy with the episode-one Tang-inspired wardrobe.
+dress_wu_zetian(center, lo, hi, height)
 
 def mat(name,color,metal=0.0,rough=.7):
     m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
