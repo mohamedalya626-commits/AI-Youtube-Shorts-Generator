@@ -40,7 +40,7 @@ for tool in ("blender", "ffmpeg", "ffprobe"):
         raise RuntimeError(f"Required program '{tool}' is not installed. Run the setup cells first.")
 
 assets = ROOT / "assets" / "characters" / "wu_zetian_episode01"
-glbs = sorted(assets.glob("*.glb")) if assets.exists() else []
+glbs = sorted(p for p in assets.rglob("*.glb") if p.is_file()) if assets.exists() else []
 if not glbs:
     raise RuntimeError(f"No Ara3D GLB found in {assets}. Run the character-generation cell successfully first.")
 CHARACTER_GLB = glbs[0]
